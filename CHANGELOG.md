@@ -4,6 +4,19 @@ All notable changes to this project should be summarized here before a version i
 
 ## Unreleased
 
+## 0.1.0-beta.56 - 2026-12-02
+
+### Fixed
+- Keep CLI run and input waits active across status and log query failures, retrying with a 60-second recovery timeout and reporting the original cause without changing run state or stopping workers.
+- Restore the website favicon across the landing page, blog, and documentation.
+
+### Documentation
+- Add an Ollama inference metrics walkthrough and expand provider configuration guides.
+- Improve website social previews, structured metadata, navigation, and crawler guidance.
+
+### Notes
+- Includes PRs #194, #195, #196, and #198.
+
 ## 0.1.0-beta.55 - 2026-11-25
 
 ### Added

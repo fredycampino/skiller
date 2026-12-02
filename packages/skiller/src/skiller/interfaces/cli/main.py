@@ -2,9 +2,10 @@ import argparse
 import json
 import sys
 import time
+from collections.abc import Callable
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from skiller.application.observations.errors import ObserveRunError
 from skiller.application.observations.models import MAX_OBSERVE_TAIL
@@ -167,6 +168,52 @@ def _resolve_run_target(args: argparse.Namespace) -> str:
     return f"@{flow_reference}"
 
 
+_QueryResult = TypeVar("_QueryResult")
+
+
+def _query_while_waiting(
+    run_id: str,
+    query: Callable[[], _QueryResult],
+) -> _QueryResult:
+    deadline = time.monotonic() + 60.0
+    next_warning_at = 0.0
+    last_error: RuntimeQueryError | None = None
+    while True:
+        if last_error is not None and time.monotonic() >= deadline:
+            cause = last_error.__cause__ or last_error
+            error_name = getattr(cause, "sqlite_errorname", None)
+            error_code = getattr(cause, "sqlite_errorcode", None)
+            detail = str(cause)
+            if error_name is not None and error_code is not None:
+                detail = f"{error_name} ({error_code}): {detail}"
+            raise RuntimeQueryError(
+                f"Runtime query timeout exhausted (60 s). Cause: {detail}"
+            ) from last_error
+        try:
+            result = query()
+        except RuntimeQueryError as exc:
+            now = time.monotonic()
+            if last_error is None or now >= next_warning_at:
+                print(
+                    f"[{_display_run_id(run_id)}] Runtime query failed; "
+                    f"still waiting, retrying: {exc}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                next_warning_at = now + 30.0
+            last_error = exc
+            time.sleep(min(0.5, max(0.0, deadline - now)))
+            continue
+
+        if last_error is not None:
+            print(
+                f"[{_display_run_id(run_id)}] Runtime query recovered; continuing wait.",
+                file=sys.stderr,
+                flush=True,
+            )
+        return result
+
+
 def _watch_run(
     controller: RuntimeController,
     run_id: str,
@@ -184,11 +231,14 @@ def _watch_run(
         last_status = initial_status
 
     while True:
-        run = controller.status(run_id)
+        run = _query_while_waiting(run_id, lambda: controller.status(run_id))
         if run is None:
             raise RuntimeError(f"Run '{run_id}' not found during watch")
 
-        events = controller.logs(run_id, after_sequence=last_waiting_sequence)
+        events = _query_while_waiting(
+            run_id,
+            lambda: controller.logs(run_id, after_sequence=last_waiting_sequence),
+        )
         for event in events:
             event_id = str(event.get("id", "")).strip()
             if not event_id or event_id in seen_event_ids:
@@ -766,7 +816,9 @@ def _watch_cli_run(
         if watched["status"] == RunStatus.WAITING.value:
             run_result = _merge_waiting_metadata(
                 run_result,
-                controller.status(run_result["run_id"]),
+                _query_while_waiting(
+                    run_result["run_id"], lambda: controller.status(run_result["run_id"])
+                ),
             )
         return RunCommandWatchResult(
             run_result=run_result,
@@ -1040,46 +1092,52 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "input" and args.input_command == "receive":
-        last_waiting_sequence: int | None = None
-        if args.wait:
-            current_status = controller.status(args.run_id)
-            if current_status is not None:
-                sequence = current_status.get("last_event_sequence")
-                if isinstance(sequence, int):
-                    last_waiting_sequence = sequence
-
-        result = controller.receive_input(args.run_id, text=args.text)
-        resumed_runs: list[str] = []
-        for run_id in result["matched_runs"]:
-            try:
-                WorkerProcessService().resume(run_id)
-            except OSError as exc:
-                print(str(exc), file=sys.stderr)
-                return 1
-            resumed_runs.append(run_id)
-        result["resumed_runs"] = resumed_runs
-        if args.wait and result["accepted"]:
-            wait_results: list[dict[str, Any]] = []
-            for run_id in resumed_runs:
-                watched = _watch_run(
-                    controller,
-                    run_id,
-                    initial_status=RunStatus.RUNNING.value,
-                    last_waiting_sequence=last_waiting_sequence,
+        try:
+            last_waiting_sequence: int | None = None
+            if args.wait:
+                current_status = _query_while_waiting(
+                    args.run_id, lambda: controller.status(args.run_id)
                 )
-                wait_result: dict[str, Any] = {
-                    "run_id": run_id,
-                    "status": watched["status"],
-                }
-                if watched["status"] == RunStatus.WAITING.value:
-                    wait_result = _merge_waiting_metadata(
-                        wait_result,
-                        controller.status(run_id),
+                if current_status is not None:
+                    sequence = current_status.get("last_event_sequence")
+                    if isinstance(sequence, int):
+                        last_waiting_sequence = sequence
+
+            result = controller.receive_input(args.run_id, text=args.text)
+            resumed_runs: list[str] = []
+            for run_id in result["matched_runs"]:
+                try:
+                    WorkerProcessService().resume(run_id)
+                except OSError as exc:
+                    print(str(exc), file=sys.stderr)
+                    return 1
+                resumed_runs.append(run_id)
+            result["resumed_runs"] = resumed_runs
+            if args.wait and result["accepted"]:
+                wait_results: list[dict[str, Any]] = []
+                for run_id in resumed_runs:
+                    watched = _watch_run(
+                        controller,
+                        run_id,
+                        initial_status=RunStatus.RUNNING.value,
+                        last_waiting_sequence=last_waiting_sequence,
                     )
-                wait_results.append(wait_result)
-            result["wait_results"] = wait_results
-        print(json.dumps(result, indent=2))
-        return 0 if result["accepted"] else 1
+                    wait_result: dict[str, Any] = {
+                        "run_id": run_id,
+                        "status": watched["status"],
+                    }
+                    if watched["status"] == RunStatus.WAITING.value:
+                        wait_result = _merge_waiting_metadata(
+                            wait_result,
+                            _query_while_waiting(run_id, lambda: controller.status(run_id)),
+                        )
+                    wait_results.append(wait_result)
+                result["wait_results"] = wait_results
+            print(json.dumps(result, indent=2))
+            return 0 if result["accepted"] else 1
+        except RuntimeQueryError as exc:
+            print(str(exc), file=sys.stderr, flush=True)
+            return 1
 
     if args.command == "channel" and args.channel_command == "receive":
         payload = _load_json_payload(args.json_inline, args.json_file)

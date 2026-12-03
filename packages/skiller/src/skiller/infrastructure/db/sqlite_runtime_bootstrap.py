@@ -6,7 +6,10 @@ from skiller.domain.run.runtime_bootstrap_port import (
     RuntimeBootstrapError,
     RuntimeBootstrapPort,
 )
-from skiller.infrastructure.db.datasource.sqlite_connection_source import SqliteConnectionSource
+from skiller.infrastructure.db.datasource.sqlite_connection_source import (
+    SQLITE_BUSY_TIMEOUT_SECONDS,
+    SqliteConnectionSource,
+)
 
 SQLITE_RUNTIME_DB_VERSION = 12
 
@@ -24,6 +27,11 @@ class SqliteRuntimeBootstrap(SqliteConnectionSource, RuntimeBootstrapPort):
         if _should_reset_db(db_path):
             _delete_db_files(db_path)
         with self._connect() as conn:
+            journal_mode = conn.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+            if journal_mode != "wal":
+                raise RuntimeBootstrapError(
+                    f"Runtime storage requires WAL journal mode, got: {journal_mode}"
+                )
             apply_db_updates(conn, db_path=self.db_path)
             _create_runtime_schema(conn)
 
@@ -64,7 +72,7 @@ def _set_db_version(conn: sqlite3.Connection, version: int) -> None:
 def _should_reset_db(db_path: Path) -> bool:
     if not db_path.exists():
         return False
-    with closing(sqlite3.connect(db_path)) as conn:
+    with closing(sqlite3.connect(db_path, timeout=SQLITE_BUSY_TIMEOUT_SECONDS)) as conn:
         current_version = _db_version(conn)
         if current_version == SQLITE_RUNTIME_DB_VERSION:
             return False

@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from typing import Any
 
 from skiller.application.use_cases.agent.get_agent_stats import (
@@ -20,6 +21,11 @@ from skiller.application.use_cases.agent.list_agent_models import (
     ListAgentModelsResult,
     ListAgentModelsStatus,
 )
+from skiller.application.use_cases.agent.list_agent_usage import (
+    ListAgentUsageInput,
+    ListAgentUsageResult,
+    ListAgentUsageStatus,
+)
 from skiller.application.use_cases.agent.list_llm_providers import (
     ListLLMProvidersResult,
     ListLLMProvidersStatus,
@@ -32,6 +38,42 @@ from skiller.domain.agent.context.stats_model import AgentStats
 
 
 class AgentServiceMapper:
+    def to_usage_input(
+        self, run_id: str, after: int | None, until: int | None
+    ) -> ListAgentUsageInput:
+        normalized_run_id = run_id.strip()
+        if not normalized_run_id:
+            raise ValueError("run_id is required")
+        if after is not None and after < 0:
+            raise ValueError("--after must be greater than or equal to 0")
+        if until is not None and until < 0:
+            raise ValueError("--until must be greater than or equal to 0")
+        if after is not None and until is not None and until < after:
+            raise ValueError("--until must be greater than or equal to --after")
+        return ListAgentUsageInput(run_id=normalized_run_id, after=after, until=until)
+
+    def to_usage_error_dict(self, message: str) -> dict[str, Any]:
+        return {"status": "INVALID_INPUT", "ok": False, "error": message}
+
+    def to_usage_dict(self, result: ListAgentUsageResult) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "run_id": result.run_id,
+            "agent_id": result.agent_id,
+            "status": result.status.value,
+            "ok": result.status == ListAgentUsageStatus.OK,
+            "usages": [
+                {
+                    "sequence": item.sequence,
+                    "type": item.event_type.value,
+                    "usage": asdict(item.usage),
+                }
+                for item in result.usages
+            ],
+        }
+        if result.error is not None:
+            payload["error"] = result.error
+        return payload
+
     def to_interrupt_input(self, run_id: str) -> str:
         return run_id.strip()
 

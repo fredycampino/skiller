@@ -1,5 +1,4 @@
 import json
-import sqlite3
 from types import SimpleNamespace
 from typing import Any
 
@@ -788,31 +787,18 @@ def test_run_failed_result_contains_normalized_error(
     assert "FAILED" in stderr
 
 
-@pytest.mark.parametrize("query_name", ["status", "logs"])
-@pytest.mark.parametrize("terminal_status", ["SUCCEEDED", "FAILED"])
-def test_run_keeps_waiting_when_watch_query_fails(
+def test_run_returns_json_when_watch_query_fails(
     monkeypatch: pytest.MonkeyPatch,
     fake_container: SimpleNamespace,
     capsys: pytest.CaptureFixture[str],
-    query_name: str,
-    terminal_status: str,
 ) -> None:
     controller = _FakeController()
-    controller.status_results = [{"run_id": "run-1", "status": terminal_status}]
-    original_query = getattr(controller, query_name)
-    attempts = 0
-    sleeps = []
 
-    def fail_then_recover(*args: object, **kwargs: object) -> object:
-        nonlocal attempts
-        attempts += 1
-        if attempts <= 3:
-            raise RuntimeQueryError("Runtime query failed: database is locked")
-        return original_query(*args, **kwargs)
+    def fail_status(run_id: str) -> dict[str, object] | None:
+        _ = run_id
+        raise RuntimeQueryError("Runtime query failed: database is locked")
 
-    monkeypatch.setattr(controller, query_name, fail_then_recover)
-    monkeypatch.setattr(cli_main.time, "sleep", sleeps.append)
-    monkeypatch.setattr(cli_main.time, "monotonic", lambda: 10.0)
+    controller.status = fail_status  # type: ignore[method-assign]
     _install_runtime(
         monkeypatch,
         fake_container,
@@ -823,14 +809,17 @@ def test_run_keeps_waiting_when_watch_query_fails(
     exit_code = cli_main.main(["run", SKILL_NAME])
 
     data, stderr = _read_json(capsys)
-    assert exit_code == (0 if terminal_status == "SUCCEEDED" else 1)
-    assert data["status"] == terminal_status
-    assert attempts == 4
-    assert sleeps == [0.5, 0.5, 0.5]
-    assert stderr.count("still waiting, retrying") == 1
-    assert "database is locked" in stderr
-    assert "Runtime query recovered" in stderr
-    assert "RUN_WATCH_FAILED" not in str(data)
+    assert exit_code == 1
+    assert data == {
+        "run_id": "run-1",
+        "status": "CREATED",
+        "worker_pid": 101,
+        "error": {
+            "code": "RUN_WATCH_FAILED",
+            "message": "Runtime query failed: database is locked",
+        },
+    }
+    assert "[1] CREATED" in stderr
 
 
 def test_run_returns_json_when_requested_logs_query_fails(
@@ -1268,17 +1257,15 @@ def test_input_receive_stores_input_and_resumes_matched_runs(
     assert controller.receive_input_calls == [("run-1", "database timeout")]
     assert worker_process_service.calls == [("resume", "run-1")]
     assert data["resumed_runs"] == ["run-1"]
+    assert "wait_results" not in data
+    assert "sequence_after" not in data
+    assert "sequence_until" not in data
 
 
-@pytest.mark.parametrize(
-    ("query_name", "failure_call"), [("status", 1), ("status", 2), ("status", 4), ("logs", 1)]
-)
 def test_input_receive_waits_for_resumed_run_status(
     monkeypatch: pytest.MonkeyPatch,
     fake_container: SimpleNamespace,
     capsys: pytest.CaptureFixture[str],
-    query_name: str,
-    failure_call: int,
 ) -> None:
     controller = _FakeController()
     controller.status_results = [
@@ -1317,17 +1304,6 @@ def test_input_receive_waits_for_resumed_run_status(
             },
         ],
     ]
-    original_query = getattr(controller, query_name)
-    query_calls = 0
-
-    def fail_once(*args: object, **kwargs: object) -> object:
-        nonlocal query_calls
-        query_calls += 1
-        if query_calls == failure_call:
-            raise RuntimeQueryError("Runtime query failed: database is locked")
-        return original_query(*args, **kwargs)
-
-    monkeypatch.setattr(controller, query_name, fail_once)
     monkeypatch.setattr(cli_main.time, "sleep", lambda _seconds: None)
     worker_process_service = _FakeWorkerProcessService()
     _install_runtime(
@@ -1339,9 +1315,7 @@ def test_input_receive_waits_for_resumed_run_status(
 
     exit_code = cli_main.main(["input", "receive", "run-1", "--text", "next", "--wait"])
 
-    data, stderr = _read_json(capsys)
-    assert "still waiting, retrying" in stderr
-    assert "Runtime query recovered" in stderr
+    data, _ = _read_json(capsys)
     assert exit_code == 0
     assert worker_process_service.calls == [("resume", "run-1")]
     assert controller.logs_calls == [
@@ -1354,14 +1328,18 @@ def test_input_receive_waits_for_resumed_run_status(
             "status": "WAITING",
             "wait_type": "input",
             "prompt": "Next input",
+            "sequence_after": 5,
+            "sequence_until": 7,
         }
     ]
 
 
+@pytest.mark.parametrize("terminal_status", ["SUCCEEDED", "FAILED", "CANCELLED"])
 def test_input_receive_wait_handles_fast_finished_run(
     monkeypatch: pytest.MonkeyPatch,
     fake_container: SimpleNamespace,
     capsys: pytest.CaptureFixture[str],
+    terminal_status: str,
 ) -> None:
     controller = _FakeController()
     controller.status_results = [
@@ -1372,7 +1350,7 @@ def test_input_receive_wait_handles_fast_finished_run(
         },
         {
             "run_id": "run-1",
-            "status": "SUCCEEDED",
+            "status": terminal_status,
             "last_event_sequence": 8,
         },
     ]
@@ -1382,7 +1360,7 @@ def test_input_receive_wait_handles_fast_finished_run(
                 "sequence": 8,
                 "id": "evt-finished",
                 "type": "RUN_FINISHED",
-                "payload": {"status": "SUCCEEDED"},
+                "payload": {"status": terminal_status},
             }
         ]
     ]
@@ -1399,7 +1377,14 @@ def test_input_receive_wait_handles_fast_finished_run(
     data, _ = _read_json(capsys)
     assert exit_code == 0
     assert controller.logs_calls == [{"run_id": "run-1", "after_sequence": 5, "limit": None}]
-    assert data["wait_results"] == [{"run_id": "run-1", "status": "SUCCEEDED"}]
+    assert data["wait_results"] == [
+        {
+            "run_id": "run-1",
+            "status": terminal_status,
+            "sequence_after": 5,
+            "sequence_until": 8,
+        }
+    ]
 
 
 def test_channel_receive_forwards_payload_and_resumes_matched_runs(
@@ -1794,100 +1779,3 @@ def test_last_no_match_starts_normal_worker(
     assert controller.create_run_calls == [(f"@{SKILL_NAME}", {"message": "ok"})]
     assert worker.calls == [("start", "run-1")]
     assert data["status"] == "CREATED"
-
-
-@pytest.mark.parametrize(
-    ("error_message", "error_name", "error_code"),
-    [("database is locked", "SQLITE_BUSY", 5), ("no such table: runs", "SQLITE_ERROR", 1)],
-)
-def test_wait_query_timeout_includes_original_cause(
-    monkeypatch: pytest.MonkeyPatch,
-    error_message: str,
-    error_name: str,
-    error_code: int,
-) -> None:
-    clock = [0.0]
-    attempts = []
-    sleeps = []
-    original_error = sqlite3.OperationalError(error_message)
-    original_error.sqlite_errorname = error_name
-    original_error.sqlite_errorcode = error_code
-
-    def fail_query() -> None:
-        attempts.append(clock[0])
-        clock[0] += 5.0
-        raise RuntimeQueryError("Runtime query failed") from original_error
-
-    def sleep(seconds: float) -> None:
-        sleeps.append(seconds)
-        clock[0] += seconds
-
-    monkeypatch.setattr(cli_main.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(cli_main.time, "sleep", sleep)
-
-    with pytest.raises(RuntimeQueryError, match="timeout exhausted") as caught:
-        cli_main._query_while_waiting("run-1", fail_query)
-
-    assert "60 s" in str(caught.value)
-    assert f"{error_name} ({error_code}): {error_message}" in str(caught.value)
-    assert clock[0] == 60.0
-    assert len(attempts) == 11
-    assert all(0 <= seconds <= 0.5 for seconds in sleeps)
-    assert caught.value.__cause__.__cause__ is original_error
-
-
-def test_wait_query_recovery_starts_a_new_timeout_budget(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    clock = [0.0]
-    calls = [0]
-
-    def query() -> str:
-        calls[0] += 1
-        clock[0] += 20.0
-        if calls[0] % 2:
-            raise RuntimeQueryError("temporary failure")
-        return "RUNNING"
-
-    monkeypatch.setattr(cli_main.time, "monotonic", lambda: clock[0])
-    def sleep(seconds: float) -> None:
-        clock[0] += seconds
-
-    monkeypatch.setattr(cli_main.time, "sleep", sleep)
-
-    assert cli_main._query_while_waiting("run-1", query) == "RUNNING"
-    assert cli_main._query_while_waiting("run-1", query) == "RUNNING"
-    assert clock[0] == 81.0
-
-
-@pytest.mark.parametrize(
-    "command",
-    [["run", SKILL_NAME], ["input", "receive", "run-1", "--text", "next", "--wait"]],
-)
-def test_wait_timeout_returns_cli_error_without_traceback(
-    monkeypatch: pytest.MonkeyPatch,
-    fake_container: SimpleNamespace,
-    capsys: pytest.CaptureFixture[str],
-    command: list[str],
-) -> None:
-    controller = _FakeController()
-    clock = [0.0]
-
-    def fail_status(run_id: str) -> None:
-        clock[0] += 60.0
-        raise RuntimeQueryError("Runtime query failed: database is locked")
-
-    monkeypatch.setattr(controller, "status", fail_status)
-    monkeypatch.setattr(cli_main.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(cli_main.time, "sleep", lambda seconds: None)
-    _install_runtime(
-        monkeypatch, fake_container, controller,
-        worker_process_service=_FakeWorkerProcessService(),
-    )
-
-    assert cli_main.main(command) == 1
-    captured = capsys.readouterr()
-    assert "timeout exhausted (60 s)" in captured.out + captured.err
-    assert "database is locked" in captured.out + captured.err
-    assert "Traceback" not in captured.err
-    assert controller.run_result["status"] == "CREATED"

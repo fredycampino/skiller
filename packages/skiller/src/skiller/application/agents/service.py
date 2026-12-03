@@ -18,6 +18,11 @@ from skiller.application.use_cases.agent.list_agent_models import (
     ListAgentModelsResult,
     ListAgentModelsUseCase,
 )
+from skiller.application.use_cases.agent.list_agent_usage import (
+    ListAgentUsageInput,
+    ListAgentUsageResult,
+    ListAgentUsageUseCase,
+)
 from skiller.application.use_cases.agent.list_llm_providers import (
     ListLLMProvidersResult,
     ListLLMProvidersUseCase,
@@ -38,7 +43,9 @@ class AgentApplicationService:
         list_llm_providers_use_case: ListLLMProvidersUseCase,
         get_agent_tools_use_case: GetAgentToolsUseCase,
         select_agent_model_use_case: SelectAgentModelUseCase,
+        list_agent_usage_use_case: ListAgentUsageUseCase,
     ) -> None:
+        self.list_agent_usage_use_case = list_agent_usage_use_case
         self.interrupt_agent_use_case = interrupt_agent_use_case
         self.get_agent_stats_use_case = get_agent_stats_use_case
         self.list_agent_context_use_case = list_agent_context_use_case
@@ -46,6 +53,9 @@ class AgentApplicationService:
         self.list_llm_providers_use_case = list_llm_providers_use_case
         self.get_agent_tools_use_case = get_agent_tools_use_case
         self.select_agent_model_use_case = select_agent_model_use_case
+
+    def list_agent_usage(self, request: ListAgentUsageInput) -> ListAgentUsageResult:
+        return self.list_agent_usage_use_case.execute(request)
 
     def interrupt_agent(self, run_id: str) -> InterruptAgentResult:
         return self.interrupt_agent_use_case.execute(run_id)

@@ -9,6 +9,7 @@ Controls a running agent and reads persisted agent context diagnostics.
 | Command | Behavior | Returns |
 | --- | --- | --- |
 | `skiller agent interrupt <run_id>` | Enqueues an interrupt for the current agent turn. | Interrupt enqueue result. |
+| `skiller agent usage <run_id> [--after N] [--until N]` | Lists persisted generation usage for the first agent in a run. | Ordered usage rows. |
 | `skiller agent stats <run_id> --agent <agent_id>` | Reads persisted context-window stats for one agent in a run. | Agent context stats. |
 | `skiller agent context <run_id> --agent <agent_id>` | Lists the effective persisted agent context window. | Context window and entries. |
 | `skiller agent models <run_id>` | Lists enabled providers and models from the effective provider catalog. | Provider/model rows. |
@@ -67,6 +68,55 @@ Status values:
 - `ENQUEUED`: interrupt was appended to the run steering queue.
 - `INVALID_RUN_ID`: `run_id` was empty after trimming.
 - `RUN_NOT_FOUND`: no persisted run exists for `run_id`.
+
+## `usage`
+
+```bash
+skiller agent usage <run_id> --after 47 --until 65
+```
+
+Reads usage from persisted `AGENT_ASSISTANT_MESSAGE` and
+`AGENT_FINAL_ASSISTANT_MESSAGE` events for the first attached agent, as selected
+by `tools`. No `--agent` option is required.
+
+- `--after`: optional, exclusive lower event sequence bound (non-negative).
+- `--until`: optional, inclusive upper event sequence bound (non-negative and
+  greater than or equal to `--after`).
+- Without bounds, reads all persisted usage for that agent.
+- Missing usage is omitted; repeated usage in `STEP_SUCCESS` is not counted.
+- Rows are ordered by event sequence. No aggregation or cost calculation is performed.
+
+```json
+{
+  "run_id": "run-uuid",
+  "agent_id": "helper",
+  "status": "OK",
+  "ok": true,
+  "usages": [
+    {
+      "sequence": 53,
+      "type": "AGENT_ASSISTANT_MESSAGE",
+      "usage": {
+        "prompt_tokens": 8750,
+        "estimated_system_tokens": 8210,
+        "output_tokens": 39,
+        "total_tokens": 8789,
+        "cache_read_tokens": 8320,
+        "cache_write_tokens": 0,
+        "provider": "codex",
+        "model": "gpt-6.1-sol"
+      }
+    }
+  ]
+}
+```
+
+An agent with no reported usage returns `usages: []`. Missing runs or agents
+return `RUN_NOT_FOUND` or `AGENT_NOT_FOUND`; invalid bounds return `INVALID_INPUT`.
+Failures include `ok: false` and `error`, and exit with code 1.
+
+Use the `sequence_after` and `sequence_until` returned by `input receive --wait`
+as `--after` and `--until` to select that execution interval.
 
 ## `stats`
 

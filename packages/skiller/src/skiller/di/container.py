@@ -47,6 +47,7 @@ from skiller.application.use_cases.agent.get_agent_tools import GetAgentToolsUse
 from skiller.application.use_cases.agent.interrupt_agent import InterruptAgentUseCase
 from skiller.application.use_cases.agent.list_agent_context import ListAgentContextUseCase
 from skiller.application.use_cases.agent.list_agent_models import ListAgentModelsUseCase
+from skiller.application.use_cases.agent.list_agent_usage import ListAgentUsageUseCase
 from skiller.application.use_cases.agent.list_llm_providers import ListLLMProvidersUseCase
 from skiller.application.use_cases.agent.select_agent_model import SelectAgentModelUseCase
 from skiller.application.use_cases.config.get_runtime_config import GetRuntimeConfigUseCase
@@ -547,7 +548,13 @@ def build_runtime_container(
     channel_wait_mapper = ChannelWaitMapper()
     webhook_wait_mapper = WebhookWaitMapper()
 
+    list_agent_usage_use_case = ListAgentUsageUseCase(
+        run_store=store,
+        run_agent_store=run_agent_store,
+        event_store=runtime_event_store,
+    )
     agent_service = AgentApplicationService(
+        list_agent_usage_use_case=list_agent_usage_use_case,
         interrupt_agent_use_case=interrupt_agent_use_case,
         get_agent_stats_use_case=get_agent_stats_use_case,
         list_agent_context_use_case=list_agent_context_use_case,

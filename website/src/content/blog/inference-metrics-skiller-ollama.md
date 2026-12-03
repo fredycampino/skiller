@@ -245,13 +245,21 @@ An agent with shell access can run the same experiment through the Skiller CLI, 
    skiller input receive <run_id> --text "$(cat task-1.txt)" --wait
    ```
 
-3. **Read the first result and its metrics:**
+   Keep `wait_results[0].sequence_after` and `wait_results[0].sequence_until`
+   from the returned JSON. They come from the run status before input delivery
+   and after waiting completes. These fields are only returned with `--wait`.
+
+3. **Read the first result and its metrics.** Replace the sequence placeholders
+   with those values. With `jq` installed:
 
    ```bash
-   skiller logs <run_id>
+   skiller logs <run_id> --after <sequence_after> \
+     | jq --argjson end <sequence_until> '[.[] | select(.sequence <= $end)]'
    ```
 
-   Find the `AGENT_FINAL_ASSISTANT_MESSAGE` event. Its `payload.generation_metrics` contains `output_tokens` and `output_generation_duration_ns`. Calculate **t/s = output_tokens × 1000000000 / output_generation_duration_ns**. Record the event sequence so you can distinguish this task from the next one.
+   The interval excludes `sequence_after` and includes `sequence_until`.
+
+   Find the `AGENT_FINAL_ASSISTANT_MESSAGE` event. Its `payload.generation_metrics` contains `output_tokens` and `output_generation_duration_ns`. Calculate **t/s = output_tokens × 1000000000 / output_generation_duration_ns**. Use these bounds to distinguish this task from the next one.
 
 4. **Send the tool experiment to the same run:**
 
@@ -259,7 +267,9 @@ An agent with shell access can run the same experiment through the Skiller CLI, 
    skiller input receive <run_id> --text "$(cat task-2.txt)" --wait
    ```
 
-5. **Read the new events** with `skiller logs <run_id>`. For sequences after the first task, inspect `AGENT_ASSISTANT_MESSAGE` for each tool cycle and `AGENT_FINAL_ASSISTANT_MESSAGE` for the final answer. Calculate their speeds using the same formula. Check `AGENT_TOOL_CALL` and `AGENT_TOOL_RESULT` to confirm which commands actually ran and whether any were rejected.
+5. **Read the new events** using the same filtered logs command with the second response’s `sequence_after` and `sequence_until`. Inspect `AGENT_ASSISTANT_MESSAGE` for each tool cycle and `AGENT_FINAL_ASSISTANT_MESSAGE` for the final answer. Calculate their speeds using the same formula. Check `AGENT_TOOL_CALL` and `AGENT_TOOL_RESULT` to confirm which commands actually ran and whether any were rejected.
+
+Avoid concurrent inputs while measuring: the bounds describe a window of run events, not an exclusive correlation with one input.
 
 Report the model, each generation’s output tokens and t/s, the actual tool-call count, and the final answer. Missing metrics should be reported as unavailable. `STEP_SUCCESS` repeats the final generation’s metrics; do not count it as another generation.
 

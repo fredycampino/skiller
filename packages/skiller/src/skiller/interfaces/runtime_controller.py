@@ -123,6 +123,16 @@ class RuntimeController:
         result = self.agent_service.interrupt_agent(request)
         return self.agent_mapper.to_interrupt_dict(result)
 
+    def agent_usage(
+        self, run_id: str, after: int | None, until: int | None
+    ) -> dict[str, Any]:
+        try:
+            request = self.agent_mapper.to_usage_input(run_id, after, until)
+        except ValueError as exc:
+            return self.agent_mapper.to_usage_error_dict(str(exc))
+        result = self.agent_service.list_agent_usage(request)
+        return self.agent_mapper.to_usage_dict(result)
+
     def agent_stats(self, run_id: str, agent_id: str) -> dict[str, Any]:
         final_run_id, final_agent_id = self.agent_mapper.to_stats_input(run_id, agent_id)
         result = self.agent_service.get_agent_stats(final_run_id, final_agent_id)

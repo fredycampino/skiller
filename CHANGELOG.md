@@ -4,6 +4,12 @@ All notable changes to this project should be summarized here before a version i
 
 ## Unreleased
 
+## 0.1.0-beta.58 - 2026-12-04
+
+### Notes
+- Retry publication of the SQLite concurrency fixes, input wait sequence bounds, and agent usage queries included in 0.1.0-beta.57; its automatic tag creation failed because the release PR originated from a fork.
+- No additional runtime changes since 0.1.0-beta.57.
+
 ## 0.1.0-beta.57 - 2026-12-04
 
 ### Added

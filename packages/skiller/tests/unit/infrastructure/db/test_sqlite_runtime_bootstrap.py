@@ -1,4 +1,6 @@
 import sqlite3
+from contextlib import closing
+from pathlib import Path
 
 import pytest
 
@@ -307,3 +309,41 @@ def test_sqlite_runtime_bootstrap_resets_v10_database(tmp_path) -> None:
     assert _db_version(db_path) == SQLITE_RUNTIME_DB_VERSION
     assert "token_header" in _table_columns(db_path, "webhook_registrations")
     assert _count_rows(db_path, "webhook_registrations") == 0
+
+
+def test_bootstrap_enables_persistent_wal_without_changing_existing_data(tmp_path: Path) -> None:
+    db_path = tmp_path / "runtime.db"
+    bootstrap = SqliteRuntimeBootstrap(str(db_path))
+    bootstrap.init_db()
+    with closing(sqlite3.connect(db_path)) as conn:
+        assert conn.execute("PRAGMA journal_mode=DELETE").fetchone()[0] == "delete"
+        conn.execute("CREATE TABLE retained_items (value TEXT)")
+        conn.execute("INSERT INTO retained_items VALUES ('saved')")
+        conn.commit()
+
+    bootstrap.init_db()
+    bootstrap.init_db()
+
+    with closing(sqlite3.connect(db_path)) as conn:
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        assert conn.execute("SELECT value FROM retained_items").fetchone()[0] == "saved"
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SQLITE_RUNTIME_DB_VERSION
+
+
+def test_wal_reader_can_query_while_another_connection_has_uncommitted_writes(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "runtime.db"
+    SqliteRuntimeBootstrap(str(db_path)).init_db()
+    with closing(sqlite3.connect(db_path)) as writer:
+        writer.execute("CREATE TABLE concurrent_items (value TEXT)")
+        writer.execute("INSERT INTO concurrent_items VALUES ('committed')")
+        writer.commit()
+        writer.execute("BEGIN EXCLUSIVE")
+        writer.execute("INSERT INTO concurrent_items VALUES ('pending')")
+        try:
+            with closing(sqlite3.connect(db_path, timeout=0)) as reader:
+                rows = reader.execute("SELECT value FROM concurrent_items").fetchall()
+                assert rows == [("committed",)]
+        finally:
+            writer.rollback()

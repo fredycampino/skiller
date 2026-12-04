@@ -46,8 +46,8 @@ def test_repeated_event_queries_and_bootstrap_close_every_connection(
     connections: list[sqlite3.Connection] = []
     connect = sqlite3.connect
 
-    def track_connect(path: str | Path) -> sqlite3.Connection:
-        connection = connect(path)
+    def track_connect(path: str | Path, *, timeout: float) -> sqlite3.Connection:
+        connection = connect(path, timeout=timeout)
         connections.append(connection)
         return connection
 
@@ -66,3 +66,11 @@ def test_repeated_event_queries_and_bootstrap_close_every_connection(
     for connection in connections:
         with pytest.raises(sqlite3.ProgrammingError, match="closed"):
             connection.execute("SELECT 1")
+
+
+def test_every_connection_waits_up_to_sixty_seconds_for_busy_database(tmp_path: Path) -> None:
+    source = SqliteConnectionSource(str(tmp_path / "runtime.db"))
+
+    for _ in range(2):
+        with source._connect() as conn:
+            assert conn.execute("PRAGMA busy_timeout").fetchone()[0] == 60_000

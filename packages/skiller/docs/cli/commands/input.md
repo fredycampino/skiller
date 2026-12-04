@@ -37,8 +37,42 @@ Output:
 
 After accepting input, the CLI dispatches a worker resume for each matched run.
 
-Add `--wait` when the caller must remain attached to the resumed run. The command
-then waits until the run reaches `WAITING`, `SUCCEEDED`, `FAILED`, or `CANCELLED`.
+## Receive Text and wait
+
+```bash
+skiller input receive <run_id> --text "Continue the task" --wait
+```
+
+Delivers input and waits until the resumed run reaches `WAITING`, `SUCCEEDED`,
+`FAILED`, or `CANCELLED`. Accepted input also returns `wait_results`:
+
+```json
+{
+  "accepted": true,
+  "run_id": "run-uuid",
+  "matched_runs": ["run-uuid"],
+  "resumed_runs": ["run-uuid"],
+  "wait_results": [
+    {
+      "run_id": "run-uuid",
+      "status": "WAITING",
+      "wait_type": "input",
+      "prompt": "Write a task...",
+      "sequence_after": 5152,
+      "sequence_until": 5180
+    }
+  ]
+}
+```
+
+- `sequence_after`: `last_event_sequence` from the status read before input delivery;
+  exclusive lower bound.
+- `sequence_until`: `last_event_sequence` from the status read after waiting completes;
+  inclusive upper bound.
+
+Both bounds are returned only with `--wait`, for waiting and terminal results.
+Read the interval with `logs --after <sequence_after>` and retain events with
+`sequence <= sequence_until`; concurrent activity may also appear in that interval.
 
 ## Exit Code
 

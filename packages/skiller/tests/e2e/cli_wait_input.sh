@@ -22,6 +22,10 @@ run_output="$(
 
 run_id="$(printf '%s\n' "${run_output}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["run_id"])')"
 
+start_status="$(
+  PYTHONPATH=packages/skiller/src "${runtime_python}" -m skiller status "${run_id}"
+)"
+
 receive_output="$(
   PYTHONPATH=packages/skiller/src "${runtime_python}" -m skiller input receive \
     "${run_id}" \
@@ -29,7 +33,11 @@ receive_output="$(
     --wait
 )"
 
-RECEIVE_OUTPUT="${receive_output}" python3 - <<'PY'
+end_status="$(
+  PYTHONPATH=packages/skiller/src "${runtime_python}" -m skiller status "${run_id}"
+)"
+
+START_STATUS="${start_status}" END_STATUS="${end_status}" RECEIVE_OUTPUT="${receive_output}" python3 - <<'PY'
 import json
 import os
 
@@ -41,8 +49,11 @@ assert payload["wait_results"] == [
         "status": "WAITING",
         "wait_type": "input",
         "prompt": "Write another summary",
+        "sequence_after": json.loads(os.environ["START_STATUS"])["last_event_sequence"],
+        "sequence_until": json.loads(os.environ["END_STATUS"])["last_event_sequence"],
     }
 ], payload
+assert payload["wait_results"][0]["sequence_after"] < payload["wait_results"][0]["sequence_until"]
 PY
 
 PYTHONPATH=packages/skiller/src "${runtime_python}" -m skiller status "${run_id}" \

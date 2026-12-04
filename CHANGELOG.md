@@ -4,6 +4,22 @@ All notable changes to this project should be summarized here before a version i
 
 ## Unreleased
 
+## 0.1.0-beta.57 - 2026-12-04
+
+### Added
+- Add `skiller agent usage <run_id>` with optional exclusive `--after` and inclusive `--until` sequence filters for the first agent's persisted response usages.
+- Include `sequence_after` and `sequence_until` in `input receive --wait` results to delimit the observed execution interval.
+
+### Fixed
+- Enable SQLite WAL and a native 60-second busy timeout to reduce reader/writer contention and keep observation and input waits active during transient database locks.
+- Remove broad CLI query retries in favor of SQLite's native lock handling.
+
+### Documentation
+- Document agent usage queries and input wait sequence bounds, and update the inference metrics walkthrough.
+
+### Notes
+- Includes PR #201.
+
 ## 0.1.0-beta.56 - 2026-12-02
 
 ### Fixed

@@ -366,3 +366,72 @@ def test_instruction_references_bypass_templates_and_preserve_order() -> None:
     assert "instructions" not in runner.render_calls[0]["step"]
     assert runner.read_skill_file_calls == [(run.flow_path, reference) for reference in references]
     assert result.current_step.step["instructions"] == ["Resolved system prompt"] * 3
+
+
+@pytest.mark.parametrize(
+    ("field", "failure"),
+    [
+        ("instructions", "missing"),
+        ("system.file", "missing"),
+        ("instructions", "directory"),
+        ("instructions", "encoding"),
+        ("instructions", "permission"),
+    ],
+)
+def test_prompt_file_errors_are_recoverable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str, failure: str
+) -> None:
+    from skiller.domain.agent.config.validation import AgentConfigValidationErrorCode
+    from skiller.infrastructure.skills.filesystem_runner_port import FilesystemRunnerPort
+
+    prompt = tmp_path / "prompt.md"
+    if failure == "directory":
+        prompt.mkdir()
+    if failure == "encoding":
+        prompt.write_bytes(b"\xff")
+    if failure == "permission":
+        prompt.write_text("Instructions")
+
+    original_read = Path.read_text
+
+    def read_text(path: Path, *args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+        if path == prompt and failure == "permission":
+            raise PermissionError(13, "Permission denied", str(path))
+        return original_read(path, *args, **kwargs)
+
+    if failure == "permission":
+        monkeypatch.setattr(Path, "read_text", read_text)
+    step = {"agent": "support_agent", "system": "Be useful", "task": "Pending message"}
+    if field == "instructions":
+        step["instructions"] = ["./prompt.md"]
+    else:
+        step["system"] = {"file": "./prompt.md"}
+    run = _build_run(current="support_agent", snapshot={"steps": [step]})
+    run.flow_path = tmp_path / "flow.yaml"
+    use_case = RenderCurrentStepUseCase(
+        store=_FakeStore(run), skill_runner=FilesystemRunnerPort()
+    )
+
+    result = use_case.execute(run.id)
+
+    assert result.status == CurrentStepStatus.READY
+    assert result.current_step is not None
+    validation = result.current_step.agent_config_validation
+    assert validation is not None
+    assert validation.error == AgentConfigValidationErrorCode.PROMPT_FILE_UNREADABLE
+    assert field in validation.message
+    assert "./prompt.md" in validation.message
+    assert str(prompt) in validation.message
+    assert result.current_step.step["task"] == "Pending message"
+
+    if failure != "missing":
+        return
+
+    prompt.write_text("Corrected instructions")
+    recovered = use_case.execute(run.id)
+    assert recovered.current_step is not None
+    assert recovered.current_step.agent_config_validation is None
+    if field == "instructions":
+        assert recovered.current_step.step["instructions"] == ["Corrected instructions"]
+    else:
+        assert recovered.current_step.step["system"] == "Corrected instructions"

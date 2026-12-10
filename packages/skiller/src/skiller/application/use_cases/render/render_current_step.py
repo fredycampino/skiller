@@ -2,6 +2,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from skiller.domain.agent.config.prompt_file_error import AgentPromptFileError
+from skiller.domain.agent.config.validation import (
+    AgentConfigValidation,
+    AgentConfigValidationErrorCode,
+)
 from skiller.domain.agent.instruction_reference import parse_instruction_references
 from skiller.domain.run.run_model import RunStatus
 from skiller.domain.run.run_store_port import RunStorePort
@@ -67,6 +72,7 @@ class RenderCurrentStepUseCase:
         )
         if not isinstance(step, dict):
             return RenderCurrentStepResult(status=CurrentStepStatus.INVALID_STEP)
+        agent_config_validation = None
         if parsed_step.step_type == StepType.AGENT:
             if "instructions" in parsed_step.body:
                 step["instructions"] = parsed_step.body["instructions"]
@@ -74,14 +80,20 @@ class RenderCurrentStepUseCase:
                 step["config"] = parsed_step.body["config"]
             if isinstance(parsed_step.body.get("system"), dict):
                 step["system"] = parsed_step.body["system"]
-            step = self._resolve_agent_system_file(
-                flow_path=run.flow_path,
-                step=step,
-            )
-            step = self._resolve_agent_instructions(
-                flow_path=run.flow_path,
-                step=step,
-            )
+            try:
+                step = self._resolve_agent_system_file(
+                    flow_path=run.flow_path,
+                    step=step,
+                )
+                step = self._resolve_agent_instructions(
+                    flow_path=run.flow_path,
+                    step=step,
+                )
+            except AgentPromptFileError as exc:
+                agent_config_validation = AgentConfigValidation.invalid(
+                    error=AgentConfigValidationErrorCode.PROMPT_FILE_UNREADABLE,
+                    message=str(exc),
+                )
 
         return RenderCurrentStepResult(
             status=CurrentStepStatus.READY,
@@ -93,6 +105,7 @@ class RenderCurrentStepUseCase:
                 step=step,
                 context=run.context,
                 run_created_at=run.created_at,
+                agent_config_validation=agent_config_validation,
             ),
         )
 
@@ -129,8 +142,7 @@ class RenderCurrentStepUseCase:
             return step
         references = parse_instruction_references(step["instructions"])
         resolved_instructions = [
-            self.skill_runner.read_instruction(flow_path, reference)
-            for reference in references
+            self.skill_runner.read_instruction(flow_path, reference) for reference in references
         ]
         resolved_step = dict(step)
         resolved_step["instructions"] = resolved_instructions

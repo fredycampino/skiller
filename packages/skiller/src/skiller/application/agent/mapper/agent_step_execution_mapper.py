@@ -5,7 +5,6 @@ from skiller.domain.agent.context.model import AgentContextMetrics
 from skiller.domain.agent.llm.model import LLMGenerationMetrics, LLMUsage
 from skiller.domain.agent.run.model import AgentStopReason
 from skiller.domain.step.current_step_model import CurrentStep
-from skiller.domain.step.run_step_model import AgentStep
 from skiller.domain.step.step_execution_model import (
     AgentFinalOutputData,
     AgentOutput,
@@ -20,7 +19,6 @@ class AgentStepExecutionMapper:
         self,
         *,
         current_step: CurrentStep,
-        agent_step: AgentStep,
         validation: AgentConfigValidation,
     ) -> StepExecution:
         message = validation.message
@@ -30,9 +28,9 @@ class AgentStepExecutionMapper:
         return StepExecution(
             step_type=current_step.step_type,
             input={
-                "system": agent_step.system,
-                "task": agent_step.task,
-                "tools": list(agent_step.tools),
+                "system": current_step.step.get("system"),
+                "task": current_step.step.get("task"),
+                "tools": current_step.step.get("tools", []),
             },
             output=AgentOutput(
                 text=validation.message,

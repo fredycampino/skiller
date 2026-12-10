@@ -36,12 +36,19 @@ class ExecuteAgentStepUseCase:
 
     def execute(self, current_step: CurrentStep) -> StepAdvance:
         step_id = current_step.step_id
+        validation = current_step.agent_config_validation
+        if validation is not None and not validation.ok:
+            execution = self.execution_mapper.config_fail(
+                current_step=current_step,
+                validation=validation,
+            )
+            return self._advance(current_step=current_step, execution=execution)
+
         agent_step = self.step_mapper.to_agent(current_step)
         validation = self.config_reader.validate_agent_config(current_step=current_step)
         if not validation.ok:
             execution = self.execution_mapper.config_fail(
                 current_step=current_step,
-                agent_step=agent_step,
                 validation=validation,
             )
             return self._advance(current_step=current_step, execution=execution)

@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
+from skiller.domain.agent.config.validation import AgentConfigValidation
 from skiller.domain.run.run_context_model import RunContext
 from skiller.domain.run.run_model import RunStatus
 from skiller.domain.step.step_type import StepType
@@ -28,3 +29,4 @@ class CurrentStep:
     step: dict[str, Any]
     context: RunContext
     run_created_at: str | None = None
+    agent_config_validation: AgentConfigValidation | None = None

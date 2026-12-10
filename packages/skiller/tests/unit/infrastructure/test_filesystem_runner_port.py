@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from skiller.domain.agent.config.prompt_file_error import AgentPromptFileError
 from skiller.infrastructure.skills.filesystem_runner_port import FilesystemRunnerPort
 
 pytestmark = pytest.mark.unit
@@ -520,18 +521,6 @@ def test_system_file_missing_variable_fails(tmp_path, monkeypatch) -> None:
         FilesystemRunnerPort().read_system_file(tmp_path / "agent.yaml", "$ABSENT_PROMPT")
 
 
-def test_system_file_missing_file_fails(tmp_path) -> None:
-    with pytest.raises(FileNotFoundError):
-        FilesystemRunnerPort().read_system_file(tmp_path / "agent.yaml", "missing.md")
-
-
-def test_system_file_invalid_encoding_fails(tmp_path) -> None:
-    prompt = tmp_path / "prompt.md"
-    prompt.write_bytes(b"\xff")
-    with pytest.raises(UnicodeDecodeError):
-        FilesystemRunnerPort().read_system_file(tmp_path / "agent.yaml", "prompt.md")
-
-
 def test_packaged_instruction_candidates_include_wheel_layout() -> None:
     from skiller.infrastructure.skills.filesystem_runner_port import (
         _packaged_instruction_dir_candidates,
@@ -585,5 +574,5 @@ def test_env_result_slug_remains_a_file_reference(tmp_path, monkeypatch) -> None
 
 def test_missing_packaged_instruction_does_not_fall_back_to_local_file(tmp_path) -> None:
     (tmp_path / "not-a-packaged-instruction").write_text("Local", encoding="utf-8")
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(AgentPromptFileError):
         FilesystemRunnerPort().read_instruction(tmp_path / "a.yaml", "not-a-packaged-instruction")

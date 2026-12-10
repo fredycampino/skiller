@@ -3,6 +3,7 @@ from enum import Enum
 
 
 class AgentConfigValidationErrorCode(str, Enum):
+    PROMPT_FILE_UNREADABLE = "PROMPT_FILE_UNREADABLE"
     CONFIG_NOT_FOUND = "CONFIG_NOT_FOUND"
     INVALID_JSON = "INVALID_JSON"
     INVALID_SCHEMA = "INVALID_SCHEMA"

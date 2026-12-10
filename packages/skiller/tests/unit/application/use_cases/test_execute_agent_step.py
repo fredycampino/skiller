@@ -1241,3 +1241,50 @@ def test_execute_agent_step_advances_when_llm_request_fails() -> None:
             "context": context,
         }
     ]
+
+
+@pytest.mark.parametrize("next_step", [None, "ask_user"])
+def test_prompt_file_failure_notifies_without_starting_agent(next_step: str | None) -> None:
+    store = _FakeStore()
+    context_store = _FakeAgentContextStore()
+    llm = _FakeLLM()
+    context = RunContext(inputs={}, step_executions={})
+    use_case = _build_use_case(store=store, context_store=context_store, llm=llm)
+    step = {
+        "system": {"file": "./missing.md"},
+        "task": "Pending message",
+        "tools": ["notify"],
+    }
+    if next_step is not None:
+        step["next"] = next_step
+    validation = AgentConfigValidation.invalid(
+        error=AgentConfigValidationErrorCode.PROMPT_FILE_UNREADABLE,
+        message="Cannot read system.file './missing.md' at '/flows/missing.md'",
+    )
+
+    result = use_case.execute(
+        CurrentStep(
+            run_id="run-1",
+            step_index=0,
+            step_id="support_agent",
+            step_type=StepType.AGENT,
+            step=step,
+            context=context,
+            agent_config_validation=validation,
+        )
+    )
+
+    expected = StepExecutionStatus.COMPLETED if next_step is None else StepExecutionStatus.NEXT
+    assert result.status == expected
+    assert result.next_step_id == next_step
+    assert result.execution.input == {
+        "system": {"file": "./missing.md"},
+        "task": "Pending message",
+        "tools": ["notify"],
+    }
+    assert result.execution.output.text == validation.message
+    assert result.execution.output.data.stop_reason == AgentStopReason.CONFIG_INVALID
+    assert llm.calls == []
+    assert context_store.appended == []
+    assert context.step_executions["support_agent"] == result.execution
+    assert store.updated[0]["status"] == RunStatus.RUNNING

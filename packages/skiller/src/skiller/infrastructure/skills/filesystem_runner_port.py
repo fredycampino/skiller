@@ -5,6 +5,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+from skiller.domain.agent.config.prompt_file_error import AgentPromptFileError
 from skiller.domain.agent.instruction_reference import is_packaged_instruction
 from skiller.domain.flow.flow_run_reference import FlowRunReference
 from skiller.domain.step.runner_port import RunnerPort
@@ -33,13 +34,13 @@ class FilesystemRunnerPort(RunnerPort):
     def read_instruction(self, flow_path: Path, reference: str) -> str:
         if not is_packaged_instruction(reference):
             file_path = resolve_runtime_file_reference(reference, base_dir=flow_path.parent)
-            return file_path.read_text(encoding="utf-8")
+            return _read_agent_prompt_file(file_path, reference, "instructions")
         file_path = _find_packaged_instruction_dir() / f"{reference}.md"
-        return file_path.read_text(encoding="utf-8")
+        return _read_agent_prompt_file(file_path, reference, "instructions")
 
     def read_system_file(self, flow_path: Path, file_ref: str) -> str:
         file_path = resolve_runtime_file_reference(file_ref, base_dir=flow_path.parent)
-        return file_path.read_text(encoding="utf-8")
+        return _read_agent_prompt_file(file_path, file_ref, "system.file")
 
     def read_file(
         self,
@@ -269,3 +270,13 @@ def _find_packaged_instruction_dir() -> Path:
 
 def _packaged_instruction_dir_candidates(module_path: Path) -> tuple[Path, ...]:
     return tuple(parent / "apps" / "instructions" for parent in module_path.parents)
+
+
+def _read_agent_prompt_file(file_path: Path, reference: str, field: str) -> str:
+    try:
+        return file_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise AgentPromptFileError(
+            f"Cannot read agent {field} reference {reference!r} "
+            f"at {str(file_path)!r}: {exc}"
+        ) from exc

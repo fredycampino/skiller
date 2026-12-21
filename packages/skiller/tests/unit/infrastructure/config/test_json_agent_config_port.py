@@ -277,7 +277,7 @@ def test_missing_selected_file_after_resolution_does_not_fall_back(tmp_path) -> 
         port.set_model(provider="codex", model="gpt-5.5", config_path=selected)
 
 
-@pytest.mark.parametrize("effort", [1, 2, 3, 4, 5, None])
+@pytest.mark.parametrize("effort", [0, 1, 2, 3, 4, 5, None])
 def test_json_agent_config_preserves_effort(tmp_path: Path, effort: int | None) -> None:
     path = tmp_path / "agent.json"
     _write(path, {"llm": {"provider": "bedrock", "model": "test", "effort": effort}})
@@ -285,7 +285,7 @@ def test_json_agent_config_preserves_effort(tmp_path: Path, effort: int | None) 
     assert config.llm.effort == effort
 
 
-@pytest.mark.parametrize("effort", [0, 6, -1, True, False, 2.5, "3"])
+@pytest.mark.parametrize("effort", [6, 7, -1, True, False, 2.5, "3"])
 def test_json_agent_config_rejects_invalid_effort(tmp_path: Path, effort: object) -> None:
     with pytest.raises(ValueError, match="effort"):
         AgentConfigMapper().from_json(

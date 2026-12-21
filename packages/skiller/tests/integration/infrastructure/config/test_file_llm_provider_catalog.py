@@ -13,6 +13,10 @@ from skiller.infrastructure.config.file_llm_provider_catalog_mapper import (
 from skiller.infrastructure.config.file_llm_provider_catalog_port import (
     FileLLMProviderCatalogPort,
 )
+from skiller.infrastructure.llm.codex.codex_model_capabilities import (
+    CodexModelCapabilitiesResolver,
+    CodexResponsesProtocol,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -117,15 +121,23 @@ def test_builtin_application_catalog_is_valid() -> None:
     codex = catalog.get("codex")
     assert codex.adapter == LLMAdapterType.CODEX
     assert [model.model for model in codex.models] == [
+        "gpt-6.3-astra",
+        "gpt-6.2-sol",
+        "gpt-6.2-astra",
+        "gpt-6.1-terra",
         "gpt-6-astra",
         "gpt-6.1-sol",
         "gpt-6-luna",
         "gpt-5.6-luna",
-        "gpt-5.4",
-        "gpt-5.5",
         "gpt-5.6-sol",
         "gpt-5.6-terra",
     ]
+    resolver = CodexModelCapabilitiesResolver()
+    for model in codex.models:
+        capabilities = resolver.resolve(model.model)
+        assert capabilities.protocol == CodexResponsesProtocol.LITE
+        assert len(capabilities.effort_mapping) == 6
+        assert model.context_window_tokens == 1_050_000
     bedrock = catalog.get("bedrock")
     assert bedrock.adapter == LLMAdapterType.BEDROCK
     assert [model.model for model in bedrock.models[:3]] == [

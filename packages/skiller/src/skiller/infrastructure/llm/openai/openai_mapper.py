@@ -31,13 +31,17 @@ class OpenAIMapper(LLMProtocolMapper[OpenAILLMRequest, object]):
     extra_body: Mapping[str, object] | None = None
 
     def to_kwargs(self, request: OpenAILLMRequest) -> dict[str, object]:
+        if request.effort is not None and (
+            type(request.effort) is not int or not 0 <= request.effort <= 5
+        ):
+            raise ValueError("OpenAI effort must be an integer from 0 to 5")
         payload: dict[str, object] = {
             "model": request.model.value,
             "messages": [_message_to_payload(message) for message in request.messages],
         }
         if request.effort is not None:
             payload["reasoning_effort"] = ("low", "medium", "high", "xhigh", "max")[
-                max(1, min(request.effort, 5)) - 1
+                max(1, request.effort) - 1
             ]
         if request.tools:
             payload["tools"] = [_tool_definition_to_payload(tool) for tool in request.tools]

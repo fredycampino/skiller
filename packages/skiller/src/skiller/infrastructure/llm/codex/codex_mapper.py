@@ -38,14 +38,17 @@ class CodexMapper:
         capabilities: CodexModelCapabilities,
         turn_session: CodexTurnSession,
     ) -> dict[str, object]:
+        reasoning_effort = capabilities.reasoning_effort(request.effort)
         if capabilities.protocol == CodexResponsesProtocol.LITE:
             return self.responses_lite_mapper.to_kwargs(
                 request,
                 turn_session=turn_session,
+                reasoning_effort=reasoning_effort,
             )
         return self.responses_mapper.to_kwargs(
             request,
             turn_session=turn_session,
+            reasoning_effort=reasoning_effort,
         )
 
 
@@ -55,6 +58,7 @@ class CodexRequestPayloadMapper(Protocol):
         request: CodexLLMRequest,
         *,
         turn_session: CodexTurnSession,
+        reasoning_effort: str,
     ) -> dict[str, object]: ...
 
 

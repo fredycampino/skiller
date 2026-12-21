@@ -121,15 +121,12 @@ def test_to_openai_kwargs_maps_typed_request_to_sdk_kwargs() -> None:
 @pytest.mark.parametrize(
     ("effort", "expected"),
     [
-        (-10, "low"),
         (0, "low"),
         (1, "low"),
         (2, "medium"),
         (3, "high"),
         (4, "xhigh"),
         (5, "max"),
-        (6, "max"),
-        (100, "max"),
     ],
 )
 def test_openai_mapper_maps_reasoning_effort(effort: int, expected: str) -> None:
@@ -298,3 +295,18 @@ def test_openai_mapper_maps_dict_usage_to_port_response() -> None:
     assert result.usage.prompt_tokens == 42
     assert result.usage.output_tokens == 38
     assert result.usage.total_tokens == 80
+
+
+@pytest.mark.parametrize("effort", [-1, 6, 7, True, False, 1.5, "3"])
+def test_openai_mapper_rejects_invalid_effort(effort):
+    request = OpenAILLMRequest(
+        messages=(LLMUserMessage("hello"),),
+        model=_model("test-model", 128_000),
+        effort=effort,
+        tool_choice=LLMToolChoiceMode.AUTO,
+        temperature=1,
+        top_p=1,
+        parallel_tool_calls=True,
+    )
+    with pytest.raises(ValueError, match="integer from 0 to 5"):
+        OpenAIMapper(usage_mapper=DefaultLLMUsageMapper()).to_kwargs(request)

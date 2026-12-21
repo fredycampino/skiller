@@ -66,6 +66,7 @@ export default defineConfig({
             { label: 'Global agent configuration', slug: 'docs/configuration/global-agent' },
             { label: 'Agent profiles', slug: 'docs/configuration/agent-profiles' },
             { label: 'Model selection', slug: 'docs/configuration/model-selection' },
+            { label: 'Model effort', slug: 'docs/configuration/model-effort' },
             { label: 'Harness loop limits', slug: 'docs/configuration/harness-loop-limits' },
             { label: 'Context settings', slug: 'docs/configuration/context-settings' },
             { label: 'Event output', slug: 'docs/configuration/event-output' },

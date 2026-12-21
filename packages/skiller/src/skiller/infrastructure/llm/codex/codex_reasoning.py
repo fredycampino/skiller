@@ -9,7 +9,3 @@ class CodexReasoningEffort(str, Enum):
     HIGH = "high"
     XHIGH = "xhigh"
     MAX = "max"
-    ULTRA = "ultra"
-
-
-CODEX_DEFAULT_REASONING_EFFORT = CodexReasoningEffort.MEDIUM

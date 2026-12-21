@@ -39,8 +39,8 @@ for configuration and permissions.
 ## Related implementation documentation
 
 - [LLM adapters](./agent-config-llm.md)
-- [Chat Completions reasoning](./completions-reasoning.md)
-- [Bedrock thinking](./bedrock-thinking.md)
+- [Chat Completions reasoning](https://skiller.run/docs/configuration/model-effort/#openai-compatible-adapter)
+- [Bedrock thinking](https://skiller.run/docs/configuration/model-effort/#bedrock-adapter--anthropic)
 - [Context handling](./agent-context.md)
 - [Context compaction](./agent-context-compaction.md)
 - [Context pruning](./agent-context-prune.md)

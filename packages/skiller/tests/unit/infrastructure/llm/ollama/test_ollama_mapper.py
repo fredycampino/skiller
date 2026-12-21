@@ -71,17 +71,22 @@ def test_mapper_omits_unconfigured_values():
     assert "keep_alive" not in kwargs
 
 
-@pytest.mark.parametrize("effort", [1, 2, 3, 4, 5])
-def test_mapper_selects_model_effort_level(effort):
+@pytest.mark.parametrize(
+    "effort,expected",
+    [(0, "low"), (1, "low"), (2, "low"), (3, "medium"), (4, "medium"), (5, "xhigh")],
+)
+def test_mapper_selects_model_effort_level(effort, expected):
     mapping = ("low", "low", "medium", "medium", "xhigh")
     model = replace(MODEL, effort_mapping=mapping)
     kwargs = OllamaMapper(usage_mapper=DefaultLLMUsageMapper(), keep_alive=None).to_kwargs(
         _request(model, effort)
     )
-    assert kwargs["think"] == mapping[effort - 1]
+    assert kwargs["think"] == expected
 
 
-@pytest.mark.parametrize("effort,mapping", [(None, None), (3, None), (None, (True,) * 5)])
+@pytest.mark.parametrize(
+    "effort,mapping", [(None, None), (0, None), (3, None), (None, (True,) * 5)]
+)
 def test_mapper_omits_think_without_effort_or_mapping(effort, mapping):
     kwargs = OllamaMapper(usage_mapper=DefaultLLMUsageMapper(), keep_alive=None).to_kwargs(
         _request(replace(MODEL, effort_mapping=mapping), effort)
@@ -89,18 +94,20 @@ def test_mapper_omits_think_without_effort_or_mapping(effort, mapping):
     assert "think" not in kwargs
 
 
+@pytest.mark.parametrize("effort", [0, 1])
 @pytest.mark.parametrize("think", [True, False])
-def test_mapper_preserves_boolean_think_and_zero_keep_alive(think):
+def test_mapper_preserves_boolean_think_and_zero_keep_alive(think, effort):
+    model = replace(MODEL, effort_mapping=(think, not think, not think, not think, not think))
     kwargs = OllamaMapper(usage_mapper=DefaultLLMUsageMapper(), keep_alive=0).to_kwargs(
-        _request(replace(MODEL, effort_mapping=(think,) * 5), 1)
+        _request(model, effort)
     )
     assert kwargs["think"] is think
     assert kwargs["keep_alive"] == 0
 
 
-@pytest.mark.parametrize("effort", [0, 6, -1, True, 1.5])
+@pytest.mark.parametrize("effort", [6, 7, -1, True, False, 1.5, "3"])
 def test_mapper_rejects_effort_outside_runtime_scale(effort):
-    with pytest.raises(ValueError, match="integer from 1 to 5"):
+    with pytest.raises(ValueError, match="integer from 0 to 5"):
         OllamaMapper(usage_mapper=DefaultLLMUsageMapper(), keep_alive=None).to_kwargs(
             _request(effort=effort)
         )

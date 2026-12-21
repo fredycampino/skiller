@@ -310,6 +310,13 @@ def show_status(*, credentials_file: Path, require: bool) -> None:
         credentials = read_json(credentials_file)
         required_str(credentials, "access_token")
         required_str(credentials, "account_id")
+        expires_at = optional_int(credentials, "expires_at")
+        if expires_at is None or expires_at <= time.time():
+            message = "OpenAI Codex credentials are expired or have no valid expires_at."
+            if require:
+                raise AuthError(message)
+            print(message)
+            return
         print("OpenAI Codex credentials are saved.")
         print(f"Credentials file: {credentials_file}")
         return

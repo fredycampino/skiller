@@ -23,7 +23,7 @@ Customize the built-in `codex` provider by overriding its definition in your [us
       "parallel_tool_calls": true,
       "models": [
         {
-          "model": "gpt-5.4",
+          "model": "gpt-6.3-astra",
           "context_window_tokens": 1050000
         }
       ]
@@ -76,4 +76,29 @@ The credentials file must exist and be valid. Access to a configured model depen
 | `model` | Codex model identifier. | Required for each model entry |
 | `context_window_tokens` | Positive context window size in tokens. | Required for each model entry |
 
-Defining models replaces the full inherited list. For agent-level provider, model, and effort selection, see [Model selection](/docs/configuration/model-selection/).
+Defining models replaces the full inherited list. For agent-level provider and model selection, see [Model selection](/docs/configuration/model-selection/). For reasoning levels and defaults, see [Model effort](/docs/configuration/model-effort/).
+
+
+## Model context limits
+
+The built-in catalog records the model's published total context window, not the
+Codex client's default window or configuration-override cap. Each included model
+has a 1,050,000-token context window, a 922,000-token maximum input and a
+128,000-token maximum output according to its OpenAI model reference.
+
+| Model | Total context | Official reference |
+| --- | --- | --- |
+| 6.3 Astra | 1,050,000 | [gpt-6.3-astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) |
+| 6.2 Sol | 1,050,000 | [gpt-6.2-sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) |
+| 6.2 Astra | 1,050,000 | [gpt-6.2-astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra) |
+| 6.1 Terra | 1,050,000 | [gpt-6.1-terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) |
+| 6.1 Sol | 1,050,000 | [gpt-6.1-sol](https://developers.openai.com/api/docs/models/gpt-6.1-sol) |
+| 6 Astra | 1,050,000 | [gpt-6-astra](https://developers.openai.com/api/docs/models/gpt-6-astra) |
+| 6 Luna | 1,050,000 | [gpt-6-luna](https://developers.openai.com/api/docs/models/gpt-6-luna) |
+| 5.6 Sol | 1,050,000 | [gpt-5.6-sol](https://developers.openai.com/api/docs/models/gpt-5.6-sol) |
+| 5.6 Terra | 1,050,000 | [gpt-5.6-terra](https://developers.openai.com/api/docs/models/gpt-5.6-terra) |
+| 5.6 Luna | 1,050,000 | [gpt-5.6-luna](https://developers.openai.com/api/docs/models/gpt-5.6-luna) |
+
+The Codex client metadata separately declares an 872,000-token maximum for client
+configuration overrides. That field does not establish a Responses Lite API
+limit; no separate Lite service limit has been verified here.

@@ -22,6 +22,10 @@ _DEFAULT_MAX_OUTPUT_TOKENS = 128_000
 
 class BedrockMapper:
     def to_kwargs(self, request: BedrockLLMRequest) -> dict[str, object]:
+        if request.effort is not None and (
+            type(request.effort) is not int or not 0 <= request.effort <= 5
+        ):
+            raise ValueError("Bedrock effort must be an integer from 0 to 5")
         system, messages = _messages_to_payload(request.messages)
         payload: dict[str, object] = {
             "modelId": request.model.value,
@@ -169,7 +173,7 @@ def _anthropic_thinking_fields(request: BedrockLLMRequest) -> dict[str, object]:
             return {"thinking": {"type": "adaptive"}, "output_config": {"effort": "medium"}}
         return {"thinking": {"type": "disabled"}}
 
-    effort = ("low", "medium", "high", "xhigh", "max")[request.effort - 1]
+    effort = ("low", "medium", "high", "xhigh", "max")[max(1, request.effort) - 1]
     if effort == "xhigh" and model in {"claude-opus-4-6-v1", "claude-sonnet-4-6"}:
         effort = "high"
     return {"thinking": {"type": "adaptive"}, "output_config": {"effort": effort}}

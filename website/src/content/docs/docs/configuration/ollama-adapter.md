@@ -86,7 +86,7 @@ Each entry declares an installed model and its token limits. Defining `models` r
 | `context_window_tokens` | Positive context window size, sent as `options.num_ctx`. | Required; guided setup uses the active context when available, otherwise 32,768 tokens. |
 | `max_output_tokens` | Positive output token limit, sent as `options.num_predict`. | Not sent; uses the model setting; otherwise the Ollama server uses `-1` (no fixed output-token cap). |
 | `params` | Per-model sampling settings, mapped to native `options`. | Not sent |
-| `effort_mapping` | Five boolean or non-empty string values mapping agent effort levels 1–5 to native `think`. | Not sent |
+| `effort_mapping` | Exactly five boolean or non-empty string values mapping agent effort levels 1–5 to native `think`; effort 0 uses the same value as 1. | Not sent |
 
 ## Model parameters
 
@@ -133,9 +133,15 @@ For a model supporting `low`, `medium`, and `high`:
 
 | `llm.effort` | `effort_mapping` | Native `think` |
 | --- | --- | --- |
-| Not set | - | Not sent |
+| Omitted or `null` | Present or absent | Not sent |
 | - | Absent | Not sent |
-| Set to 1–5 | Present | Value at index `effort - 1`, including explicit `false` |
+| Set to 0 or 1 | Present | First mapping value, including explicit `false` |
+| Set to 2–5 | Present | Corresponding second through fifth mapping value, including explicit `false` |
+
+`llm.effort` accepts only integers from 0 to 5. Zero is an alias for level 1,
+not a request to disable thinking: both select the first mapping value. The
+mapping contains exactly five entries. Values outside this range, including
+6, are rejected rather than clamped.
 
 For the Qwen model configured in the override example, set the agent's `llm` configuration to:
 
@@ -153,4 +159,20 @@ With `effort_mapping: ["low", "low", "medium", "medium", "xhigh"]`, effort `3` s
 
 When `think` is omitted, Ollama uses the model's default behavior. Skiller does not infer supported thinking levels from model names.
 
-For agent-level provider, model, and effort selection, see [Model selection](/docs/configuration/model-selection/).
+For agent-level provider and model selection, see [Model selection](/docs/configuration/model-selection/). For reasoning levels and defaults, see [Model effort](/docs/configuration/model-effort/).
+
+
+## Interrupted setup
+
+Ollama setup backs up configuration before writing changes. If setup is interrupted,
+its pending operation retains the owning run ID and blocks another setup from
+overwriting the backup. The error identifies that owner.
+
+After confirming the owning run is no longer executing, restore its original
+settings with `ollama_auth.py restore --run-id <owner-run-id>`, using the auth
+helper in `apps/agents/auths/ollama/` and the Runtime Python environment. Only the
+owning run can restore the backup; starting a different run does not recover it
+automatically.
+
+Protocol references: [Ollama Chat API](https://docs.ollama.com/api/chat) and
+[official Python SDK types](https://github.com/ollama/ollama-python/blob/main/ollama/_types.py).

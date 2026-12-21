@@ -15,9 +15,6 @@ from skiller.infrastructure.llm.codex.codex_mapper import (
     to_codex_response_format_payload,
     to_codex_tool_payload,
 )
-from skiller.infrastructure.llm.codex.codex_reasoning import (
-    CODEX_DEFAULT_REASONING_EFFORT,
-)
 from skiller.infrastructure.llm.codex.codex_turn_session import (
     CODEX_TURN_STATE_HEADER,
     CodexTurnSession,
@@ -33,6 +30,7 @@ class ResponsesLiteMapper:
         request: CodexLLMRequest,
         *,
         turn_session: CodexTurnSession,
+        reasoning_effort: str,
     ) -> dict[str, object]:
         input_items = _to_lite_input(request.messages, turn_session=turn_session)
         tools = [to_codex_tool_payload(tool) for tool in request.tools]
@@ -89,7 +87,7 @@ class ResponsesLiteMapper:
             "tool_choice": "auto",
             "parallel_tool_calls": False,
             "reasoning": {
-                "effort": CODEX_DEFAULT_REASONING_EFFORT.value,
+                "effort": reasoning_effort,
                 "context": "all_turns",
             },
             "include": ["reasoning.encrypted_content"],

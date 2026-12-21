@@ -27,9 +27,9 @@ class OllamaMapper(LLMProtocolMapper[OllamaLLMRequest, ChatResponse]):
     def to_kwargs(self, request: OllamaLLMRequest) -> dict[str, object]:
         model = request.model
         if request.effort is not None and (
-            type(request.effort) is not int or not 1 <= request.effort <= 5
+            type(request.effort) is not int or not 0 <= request.effort <= 5
         ):
-            raise ValueError("Ollama effort must be an integer from 1 to 5")
+            raise ValueError("Ollama effort must be an integer from 0 to 5")
         messages = []
         for message in request.messages:
             payload: dict[str, object] = {
@@ -82,7 +82,7 @@ class OllamaMapper(LLMProtocolMapper[OllamaLLMRequest, ChatResponse]):
         if self.keep_alive is not None:
             kwargs["keep_alive"] = self.keep_alive
         if request.effort is not None and model.effort_mapping is not None:
-            kwargs["think"] = model.effort_mapping[request.effort - 1]
+            kwargs["think"] = model.effort_mapping[max(1, request.effort) - 1]
         if request.tools:
             kwargs["tools"] = [
                 {

@@ -46,7 +46,7 @@ This example selects a model and shows the main configuration blocks. Choose a p
 
 ## llm
 
-Selects the provider, model, and optional reasoning effort. See [Model selection](/docs/configuration/model-selection/) for fields, defaults, and global or per-agent examples. Connection settings and credentials belong in the [provider catalog](/docs/configuration/llm-providers/).
+Selects the provider, model, and optional reasoning effort. See [Model selection](/docs/configuration/model-selection/) for fields, defaults, and global or per-agent examples. For reasoning levels and adapter mappings, see [Model effort](/docs/configuration/model-effort/). Connection settings and credentials belong in the [provider catalog](/docs/configuration/llm-providers/).
 
 ## loop
 

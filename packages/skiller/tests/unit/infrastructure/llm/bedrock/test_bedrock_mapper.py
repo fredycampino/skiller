@@ -26,7 +26,6 @@ def _model(
         model=value,
         context_window_tokens=context_window_tokens,
         max_output_tokens=max_output_tokens,
-
     )
 
 
@@ -164,7 +163,8 @@ def test_bedrock_mapper_resolves_output_token_limit(
     ],
 )
 @pytest.mark.parametrize(
-    "effort, expected", [(1, "low"), (2, "medium"), (3, "high"), (4, "xhigh"), (5, "max")]
+    "effort, expected",
+    [(0, "low"), (1, "low"), (2, "medium"), (3, "high"), (4, "xhigh"), (5, "max")],
 )
 def test_bedrock_mapper_maps_effort(model: str, effort: int, expected: str) -> None:
     request = BedrockLLMRequest(
@@ -209,3 +209,14 @@ def test_bedrock_mapper_does_not_send_anthropic_fields_to_other_models() -> None
         effort=4,
     )
     assert "additionalModelRequestFields" not in BedrockMapper().to_kwargs(request)
+
+
+@pytest.mark.parametrize("effort", [-1, 6, 7, True, False, 1.5, "3"])
+def test_bedrock_mapper_rejects_invalid_effort(effort):
+    request = BedrockLLMRequest(
+        messages=(LLMUserMessage("hello"),),
+        model=_model("us.anthropic.claude-opus-5-5", 1_000_000),
+        effort=effort,
+    )
+    with pytest.raises(ValueError, match="integer from 0 to 5"):
+        BedrockMapper().to_kwargs(request)

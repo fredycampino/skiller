@@ -4,6 +4,23 @@ All notable changes to this project should be summarized here before a version i
 
 ## Unreleased
 
+## 0.1.0-beta.59 - 2026-12-23
+
+### Changed
+- Normalize model effort configuration to strict integers from 0 to 5, with zero selecting the first mapping value for Ollama, OpenAI-compatible, and Bedrock Anthropic adapters.
+- Apply model-specific Codex reasoning effort and defaults in the adapter mapper, with levels 4 and 5 mapped to `max` instead of unsupported `ultra` or `persistent` values.
+- Refresh the Codex model catalog, remove GPT-5.4/5.5, and record the published 1,050,000-token model context windows.
+
+### Fixed
+- Handle agent prompt file errors without failing runs.
+- Route expired Codex credentials, or credentials without valid expiry metadata, back to authorization instead of treating them as ready.
+
+### Documentation
+- Separate model selection from model effort configuration and consolidate adapter configuration documentation on the website.
+
+### Notes
+- Includes PRs #204, #205, and #206.
+
 ## 0.1.0-beta.58 - 2026-12-04
 
 ### Notes

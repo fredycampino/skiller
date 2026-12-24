@@ -65,6 +65,7 @@ def test_codex_auth_helper_reads_credentials_path_from_user_provider_catalog(
     monkeypatch,
 ) -> None:
     module = _load_codex_auth_module()
+    monkeypatch.delenv("SKILLER_OPENAI_CODEX_CREDENTIALS_FILE", raising=False)
     providers_path = tmp_path / ".skiller" / "settings" / "providers.json"
     credentials_path = tmp_path / ".skiller" / "secrets" / "codex.json"
     providers_path.parent.mkdir(parents=True)

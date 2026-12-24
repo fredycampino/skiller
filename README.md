@@ -78,10 +78,11 @@ skiller run @helper
 
 The agent waits for input. Copy the returned run ID for the following commands.
 
-**2. Send a task and wait for the response.** Use `--wait` to stay attached until the run finishes or reaches its next waiting state:
+**2. Send a task and wait for the response.** Use `sequence_after` from the receive response to wait until the run finishes or reaches its next waiting state:
 
 ```bash
-skiller input receive <run_id> --text "List the files in the current directory." --wait
+skiller input receive <run_id> --text "List the files in the current directory."
+skiller input wait <run_id> --after <sequence_after>
 ```
 
 Reuse the same run ID to send another task.

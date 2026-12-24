@@ -26,7 +26,6 @@ class HandleInputInput:
 @dataclass(frozen=True)
 class HandleInputResult:
     accepted: bool
-    run_ids: list[str]
     event_id: str | None = None
     error: str | None = None
 
@@ -48,24 +47,22 @@ class HandleInputUseCase:
         run_id = request.run_id
         text = request.text
         if not run_id:
-            return HandleInputResult(accepted=False, run_ids=[], error="run_id is required")
+            return HandleInputResult(accepted=False, error="run_id is required")
         if not text:
-            return HandleInputResult(accepted=False, run_ids=[], error="text is required")
+            return HandleInputResult(accepted=False, error="text is required")
 
         run = self.run_store.get_run(run_id)
         if run is None:
-            return HandleInputResult(accepted=False, run_ids=[], error=f"Run '{run_id}' not found")
+            return HandleInputResult(accepted=False, error=f"Run '{run_id}' not found")
         if run.status != RunStatus.WAITING.value:
             return HandleInputResult(
                 accepted=False,
-                run_ids=[],
                 error=f"Run '{run_id}' is not waiting",
             )
         self.steering.pop(run_id, SteeringAgentInterrupt)
         if not run.current:
             return HandleInputResult(
                 accepted=False,
-                run_ids=[],
                 error=f"Run '{run_id}' does not have a current step",
             )
 
@@ -75,14 +72,12 @@ class HandleInputUseCase:
         except ValueError:
             return HandleInputResult(
                 accepted=False,
-                run_ids=[],
                 error=f"Run '{run_id}' current step '{run.current}' was not found",
             )
 
         if current_step.step_type != StepType.WAIT_INPUT:
             return HandleInputResult(
                 accepted=False,
-                run_ids=[],
                 error=f"Run '{run_id}' current step '{run.current}' is not wait_input",
             )
 
@@ -106,6 +101,5 @@ class HandleInputUseCase:
         )
         return HandleInputResult(
             accepted=True,
-            run_ids=[run_id],
             event_id=event_id,
         )

@@ -88,7 +88,8 @@ skiller run @helper
 Copy the returned `run_id`, then send a task:
 
 ```bash
-skiller input receive <run_id> --text "Describe what you can help me with." --wait
+skiller input receive <run_id> --text "Describe what you can help me with."
+skiller input wait <run_id> --after <sequence_after>
 ```
 
 Reuse that `run_id` for subsequent tasks. To inspect responses or failures:

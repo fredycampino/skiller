@@ -29,31 +29,34 @@ start_status="$(
 receive_output="$(
   PYTHONPATH=packages/skiller/src "${runtime_python}" -m skiller input receive \
     "${run_id}" \
-    --text "${input_text}" \
-    --wait
+    --text "${input_text}"
+)"
+
+sequence_after="$(printf '%s' "${receive_output}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sequence_after"])')"
+wait_output="$(
+  PYTHONPATH=packages/skiller/src "${runtime_python}" -m skiller input wait \
+    "${run_id}" --after "${sequence_after}" --timeout 30
 )"
 
 end_status="$(
   PYTHONPATH=packages/skiller/src "${runtime_python}" -m skiller status "${run_id}"
 )"
 
-START_STATUS="${start_status}" END_STATUS="${end_status}" RECEIVE_OUTPUT="${receive_output}" python3 - <<'PY'
+START_STATUS="${start_status}" END_STATUS="${end_status}" RECEIVE_OUTPUT="${receive_output}" WAIT_OUTPUT="${wait_output}" python3 - <<'PY'
 import json
 import os
 
 payload = json.loads(os.environ["RECEIVE_OUTPUT"])
 assert payload["accepted"] is True, payload
-assert payload["wait_results"] == [
-    {
-        "run_id": payload["run_id"],
-        "status": "WAITING",
-        "wait_type": "input",
-        "prompt": "Write another summary",
-        "sequence_after": json.loads(os.environ["START_STATUS"])["last_event_sequence"],
-        "sequence_until": json.loads(os.environ["END_STATUS"])["last_event_sequence"],
-    }
-], payload
-assert payload["wait_results"][0]["sequence_after"] < payload["wait_results"][0]["sequence_until"]
+assert json.loads(os.environ["WAIT_OUTPUT"]) == {
+    "run_id": payload["run_id"],
+    "status": "WAITING",
+    "wait_type": "input",
+    "prompt": "Write another summary",
+    "sequence_after": json.loads(os.environ["START_STATUS"])["last_event_sequence"],
+    "sequence_until": json.loads(os.environ["END_STATUS"])["last_event_sequence"],
+}, payload
+assert json.loads(os.environ["WAIT_OUTPUT"])["sequence_after"] < json.loads(os.environ["WAIT_OUTPUT"])["sequence_until"]
 PY
 
 PYTHONPATH=packages/skiller/src "${runtime_python}" -m skiller status "${run_id}" \

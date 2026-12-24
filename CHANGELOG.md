@@ -4,6 +4,9 @@ All notable changes to this project should be summarized here before a version i
 
 ## Unreleased
 
+### Breaking Changes
+- Remove `input receive --wait`; use `input wait <run_id> --after <sequence_after>` with an optional timeout. Input delivery now returns worker PID, dispatch UUID and the pre-delivery cursor, with structured error codes and messages. Remove the former `matched_runs`, `resumed_runs`, and `wait_results` fields; independent wait results expose the sequence bounds directly. Webhook and channel responses are unchanged.
+
 ## 0.1.0-beta.59 - 2026-12-23
 
 ### Changed

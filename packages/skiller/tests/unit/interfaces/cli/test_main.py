@@ -9,6 +9,7 @@ from skiller.application.use_cases.run.check_webhook_wait import WebhookWaitConf
 from skiller.domain.run.runtime_bootstrap_port import RuntimeBootstrapError
 from skiller.domain.run.runtime_query_error import RuntimeQueryError
 from skiller.interfaces.cli import main as cli_main
+from skiller.interfaces.cli import parser_builder, run_wait_observer
 
 SKILL_NAME = "unit_skill"
 SKILL_FILE = "/virtual/unit_skill"
@@ -66,7 +67,9 @@ class _FakeController:
                     },
                     "next": None,
                 },
-            }
+            },
+            {"id": "finish", "sequence": 2, "type": "RUN_FINISHED", "payload": {}},
+            {"id": "pause", "sequence": 3, "type": "RUN_WAITING", "payload": {}},
         ]
         self.logs_results: list[list[dict[str, object]]] | None = None
         self.status_results: list[dict[str, object]] = [
@@ -268,7 +271,7 @@ class _FakeController:
 
     def receive_input(self, run_id: str, *, text: str) -> dict[str, object]:
         self.receive_input_calls.append((run_id, text))
-        return {"accepted": True, "run_id": run_id, "matched_runs": [run_id]}
+        return {"accepted": True, "run_id": run_id}
 
     def receive_webhook(
         self,
@@ -349,7 +352,7 @@ class _FakeWorkerProcessService:
 
     def resume(self, run_id: str) -> SimpleNamespace:
         self.calls.append(("resume", run_id))
-        return SimpleNamespace(command="resume", pid=303, run_id=run_id)
+        return SimpleNamespace(command="resume", pid=303, run_id=run_id, worker_id="worker-1")
 
 
 @pytest.fixture
@@ -489,7 +492,7 @@ def test_version_prints_package_version(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(cli_main, "_get_package_version", lambda: "1.2.3")
+    monkeypatch.setattr(parser_builder, "_get_package_version", lambda: "1.2.3")
 
     with pytest.raises(SystemExit) as exc:
         cli_main.main(["--version"])
@@ -523,7 +526,7 @@ def test_run_flow_reference_dispatches_worker_and_watches_status(
         controller,
         worker_process_service=worker_process_service,
     )
-    monkeypatch.setattr(cli_main.time, "sleep", lambda _: None)
+    monkeypatch.setattr(run_wait_observer.time, "sleep", lambda _: None)
 
     exit_code = cli_main.main(["run", SKILL_NAME, "--arg", "message=ok"])
 
@@ -588,7 +591,7 @@ def test_run_waiting_result_merges_wait_metadata(
         controller,
         worker_process_service=worker_process_service,
     )
-    monkeypatch.setattr(cli_main.time, "sleep", lambda _: None)
+    monkeypatch.setattr(run_wait_observer.time, "sleep", lambda _: None)
 
     exit_code = cli_main.main(["run", SKILL_NAME])
 
@@ -759,6 +762,7 @@ def test_run_failed_result_contains_normalized_error(
         {
             "id": "evt-failed",
             "type": "RUN_FINISHED",
+            "sequence": 2,
             "payload": {"status": "FAILED", "error": "step failed"},
         }
     ]
@@ -768,7 +772,7 @@ def test_run_failed_result_contains_normalized_error(
         controller,
         worker_process_service=_FakeWorkerProcessService(),
     )
-    monkeypatch.setattr(cli_main.time, "sleep", lambda _: None)
+    monkeypatch.setattr(run_wait_observer.time, "sleep", lambda _: None)
 
     exit_code = cli_main.main(["run", SKILL_NAME])
 
@@ -872,7 +876,7 @@ def test_run_preserves_execution_failure_when_requested_logs_query_fails(
         _ = (args, kwargs)
         log_calls += 1
         if log_calls == 1:
-            return []
+            return [{"type": "RUN_FINISHED", "sequence": 2, "id": "finish", "payload": {}}]
         raise RuntimeQueryError("Runtime query failed: database is locked")
 
     controller.logs = fail_final_logs  # type: ignore[method-assign]
@@ -882,7 +886,7 @@ def test_run_preserves_execution_failure_when_requested_logs_query_fails(
         controller,
         worker_process_service=_FakeWorkerProcessService(),
     )
-    monkeypatch.setattr(cli_main.time, "sleep", lambda _: None)
+    monkeypatch.setattr(run_wait_observer.time, "sleep", lambda _: None)
 
     exit_code = cli_main.main(["run", SKILL_NAME, "--logs"])
 
@@ -1236,12 +1240,13 @@ def test_action_done_command_marks_runtime_action(
     }
 
 
-def test_input_receive_stores_input_and_resumes_matched_runs(
+def test_input_receive_stores_input_and_resumes_target_run(
     monkeypatch: pytest.MonkeyPatch,
     fake_container: SimpleNamespace,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     controller = _FakeController()
+    controller.status_results = [{"status": "WAITING", "last_event_sequence": 5}]
     worker_process_service = _FakeWorkerProcessService()
     _install_runtime(
         monkeypatch,
@@ -1254,137 +1259,14 @@ def test_input_receive_stores_input_and_resumes_matched_runs(
 
     data, _ = _read_json(capsys)
     assert exit_code == 0
+    assert data["worker_id"] == "worker-1"
+    assert data["worker_pid"] == 303
     assert controller.receive_input_calls == [("run-1", "database timeout")]
     assert worker_process_service.calls == [("resume", "run-1")]
-    assert data["resumed_runs"] == ["run-1"]
-    assert "wait_results" not in data
-    assert "sequence_after" not in data
+    assert "resumed_runs" not in data
+    assert "wait_result" not in data
+    assert data["sequence_after"] == 5
     assert "sequence_until" not in data
-
-
-def test_input_receive_waits_for_resumed_run_status(
-    monkeypatch: pytest.MonkeyPatch,
-    fake_container: SimpleNamespace,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    controller = _FakeController()
-    controller.status_results = [
-        {
-            "run_id": "run-1",
-            "status": "WAITING",
-            "last_event_sequence": 5,
-        },
-        {
-            "run_id": "run-1",
-            "status": "WAITING",
-            "last_event_sequence": 5,
-        },
-        {
-            "run_id": "run-1",
-            "status": "WAITING",
-            "last_event_sequence": 7,
-            "wait_type": "input",
-            "prompt": "Next input",
-        },
-    ]
-    controller.logs_results = [
-        [],
-        [
-            {
-                "sequence": 6,
-                "id": "evt-resume",
-                "type": "RUN_RESUME",
-                "payload": {"source": "manual"},
-            },
-            {
-                "sequence": 7,
-                "id": "evt-waiting",
-                "type": "RUN_WAITING",
-                "payload": {},
-            },
-        ],
-    ]
-    monkeypatch.setattr(cli_main.time, "sleep", lambda _seconds: None)
-    worker_process_service = _FakeWorkerProcessService()
-    _install_runtime(
-        monkeypatch,
-        fake_container,
-        controller,
-        worker_process_service=worker_process_service,
-    )
-
-    exit_code = cli_main.main(["input", "receive", "run-1", "--text", "next", "--wait"])
-
-    data, _ = _read_json(capsys)
-    assert exit_code == 0
-    assert worker_process_service.calls == [("resume", "run-1")]
-    assert controller.logs_calls == [
-        {"run_id": "run-1", "after_sequence": 5, "limit": None},
-        {"run_id": "run-1", "after_sequence": 5, "limit": None},
-    ]
-    assert data["wait_results"] == [
-        {
-            "run_id": "run-1",
-            "status": "WAITING",
-            "wait_type": "input",
-            "prompt": "Next input",
-            "sequence_after": 5,
-            "sequence_until": 7,
-        }
-    ]
-
-
-@pytest.mark.parametrize("terminal_status", ["SUCCEEDED", "FAILED", "CANCELLED"])
-def test_input_receive_wait_handles_fast_finished_run(
-    monkeypatch: pytest.MonkeyPatch,
-    fake_container: SimpleNamespace,
-    capsys: pytest.CaptureFixture[str],
-    terminal_status: str,
-) -> None:
-    controller = _FakeController()
-    controller.status_results = [
-        {
-            "run_id": "run-1",
-            "status": "WAITING",
-            "last_event_sequence": 5,
-        },
-        {
-            "run_id": "run-1",
-            "status": terminal_status,
-            "last_event_sequence": 8,
-        },
-    ]
-    controller.logs_results = [
-        [
-            {
-                "sequence": 8,
-                "id": "evt-finished",
-                "type": "RUN_FINISHED",
-                "payload": {"status": terminal_status},
-            }
-        ]
-    ]
-    worker_process_service = _FakeWorkerProcessService()
-    _install_runtime(
-        monkeypatch,
-        fake_container,
-        controller,
-        worker_process_service=worker_process_service,
-    )
-
-    exit_code = cli_main.main(["input", "receive", "run-1", "--text", "next", "--wait"])
-
-    data, _ = _read_json(capsys)
-    assert exit_code == 0
-    assert controller.logs_calls == [{"run_id": "run-1", "after_sequence": 5, "limit": None}]
-    assert data["wait_results"] == [
-        {
-            "run_id": "run-1",
-            "status": terminal_status,
-            "sequence_after": 5,
-            "sequence_until": 8,
-        }
-    ]
 
 
 def test_channel_receive_forwards_payload_and_resumes_matched_runs(
@@ -1779,3 +1661,126 @@ def test_last_no_match_starts_normal_worker(
     assert controller.create_run_calls == [(f"@{SKILL_NAME}", {"message": "ok"})]
     assert worker.calls == [("start", "run-1")]
     assert data["status"] == "CREATED"
+
+
+def test_input_receive_rejected_does_not_resume(
+    monkeypatch: pytest.MonkeyPatch,
+    fake_container: SimpleNamespace,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    controller = _FakeController()
+    controller.status_results = [{"status": "RUNNING", "last_event_sequence": 5}]
+    worker = _FakeWorkerProcessService()
+    _install_runtime(
+        monkeypatch, fake_container, controller, worker_process_service=worker
+    )
+    rejected = {
+        "accepted": False,
+        "run_id": "run-1",
+        "error": "Run 'run-1' is not waiting",
+    }
+    monkeypatch.setattr(controller, "receive_input", lambda *args, **kwargs: rejected)
+
+    exit_code = cli_main.main(["input", "receive", "run-1", "--text", "hello"])
+
+    result, _ = _read_json(capsys)
+    assert exit_code == 1
+    assert worker.calls == []
+    assert result["accepted"] is False
+    assert result["error"]["code"] == "INPUT_REJECTED"
+    assert result["sequence_after"] == 5
+
+
+def test_input_receive_dispatch_failure_preserves_acceptance(
+    monkeypatch: pytest.MonkeyPatch,
+    fake_container: SimpleNamespace,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    controller = _FakeController()
+    controller.status_results = [{"status": "WAITING", "last_event_sequence": 5}]
+    worker = _FakeWorkerProcessService()
+    _install_runtime(monkeypatch, fake_container, controller, worker_process_service=worker)
+
+    def fail(run_id: str) -> None:
+        raise OSError("Cannot spawn worker")
+
+    monkeypatch.setattr(worker, "resume", fail)
+    code = cli_main.main(["input", "receive", "run-1", "--text", "hello"])
+    result, _ = _read_json(capsys)
+    assert code == 1
+    assert result == {
+        "accepted": True, "run_id": "run-1", "sequence_after": 5,
+        "error": {"code": "WORKER_START_FAILED", "message": "Cannot spawn worker"},
+    }
+
+
+def test_input_receive_query_failure_returns_json_with_cursor(
+    monkeypatch: pytest.MonkeyPatch,
+    fake_container: SimpleNamespace,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    controller = _FakeController()
+    controller.status_results = [{"status": "WAITING", "last_event_sequence": 5}]
+    worker = _FakeWorkerProcessService()
+    _install_runtime(monkeypatch, fake_container, controller, worker_process_service=worker)
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise RuntimeQueryError("database is locked")
+
+    monkeypatch.setattr(controller, "receive_input", fail)
+    code = cli_main.main(["input", "receive", "run-1", "--text", "hello"])
+    result, stderr = _read_json(capsys)
+    assert code == 1
+    assert stderr == ""
+    assert worker.calls == []
+    assert result == {
+        "accepted": False, "run_id": "run-1", "sequence_after": 5,
+        "error": {"code": "RUNTIME_QUERY_ERROR", "message": "database is locked"},
+    }
+
+
+def test_input_wait_logs_failure_preserves_snapshot_cursor(
+    monkeypatch: pytest.MonkeyPatch,
+    fake_container: SimpleNamespace,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    controller = _FakeController()
+    controller.status_results = [{"status": "WAITING", "last_event_sequence": 8}]
+    _install_runtime(monkeypatch, fake_container, controller)
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise RuntimeQueryError("database is locked")
+
+    monkeypatch.setattr(controller, "logs", fail)
+    code = cli_main.main(["input", "wait", "run-1", "--after", "5"])
+    result, stderr = _read_json(capsys)
+    assert code == 1
+    assert stderr == ""
+    assert result == {
+        "run_id": "run-1", "sequence_after": 5, "sequence_until": 8,
+        "error": {"code": "RUNTIME_QUERY_ERROR", "message": "database is locked"},
+    }
+
+
+@pytest.mark.parametrize("subcommand", ["receive", "wait"])
+def test_input_initialization_failure_returns_json(
+    subcommand: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def fail() -> None:
+        raise FileNotFoundError("Missing runtime configuration")
+
+    monkeypatch.setattr(cli_main, "build_runtime_container", fail)
+    options = ["--text", "hello"] if subcommand == "receive" else ["--after", "2"]
+    code = cli_main.main(["input", subcommand, "run-1", *options])
+    result, stderr = _read_json(capsys)
+    assert code == 1
+    assert stderr == ""
+    assert result["error"] == {
+        "code": "RUNTIME_INITIALIZATION_ERROR", "message": "Missing runtime configuration",
+    }
+    if subcommand == "receive":
+        assert result["accepted"] is False
+    else:
+        assert result["sequence_after"] == 2

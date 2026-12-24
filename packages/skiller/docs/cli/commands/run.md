@@ -224,4 +224,5 @@ status lookup is performed. Other processes may change the run after that read.
 If no matching waiting run exists, the command follows exactly the normal run
 path, including inputs, validation, worker dispatch, and watching behavior.
 Runs of other flows and runs in any other status are ignored. Use
-`skiller input receive <run_id> --text start --wait` to continue a reused run.
+`skiller input receive <run_id> --text start`, followed by
+`skiller input wait <run_id> --after <sequence_after>` using the returned cursor, to continue a reused run.

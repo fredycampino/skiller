@@ -114,7 +114,8 @@ Propose a short task suited to the agent purpose. Explain that in STUI the user
 would type the task while the new agent run is active. For this tutorial use CLI:
 
 ```bash
-skiller input receive <run_id> --text "<agreed-task>" --wait
+skiller input receive <run_id> --text "<agreed-task>"
+skiller input wait <run_id> --after <sequence_after>
 ```
 
 Agree on the task before sending it; this step calls the model. Target the demo

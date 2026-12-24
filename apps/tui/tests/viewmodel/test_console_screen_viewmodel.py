@@ -211,6 +211,7 @@ class FakeWaitingPort:
     def __init__(self, ack: WaitingInputAck | None = None) -> None:
         self.ack = ack or WaitingInputAck(
             status=WaitingInputStatus.ACCEPTED,
+            accepted=True,
             run_id="run-1234",
             message="",
         )
@@ -1546,6 +1547,7 @@ def test_console_screen_viewmodel_sends_plain_text_when_waiting_for_input() -> N
     waiting_port = FakeWaitingPort(
         WaitingInputAck(
             status=WaitingInputStatus.ACCEPTED,
+            accepted=True,
             run_id="run-1234",
             message="",
         )
@@ -1597,6 +1599,7 @@ def test_console_screen_viewmodel_sends_unknown_slash_text_when_waiting_for_inpu
     waiting_port = FakeWaitingPort(
         WaitingInputAck(
             status=WaitingInputStatus.ACCEPTED,
+            accepted=True,
             run_id="run-1234",
             message="",
         )
@@ -1673,6 +1676,7 @@ def test_console_screen_viewmodel_maps_waiting_input_rejection() -> None:
     waiting_port = FakeWaitingPort(
         WaitingInputAck(
             status=WaitingInputStatus.REJECTED,
+            accepted=False,
             run_id="run-1234",
             message="error: input rejected",
         )
@@ -1721,6 +1725,7 @@ def test_console_screen_viewmodel_does_not_infer_waiting_input_without_run_waiti
     waiting_port = FakeWaitingPort(
         WaitingInputAck(
             status=WaitingInputStatus.ACCEPTED,
+            accepted=True,
             run_id="run-1234",
             message="",
         )
@@ -1793,6 +1798,7 @@ def test_console_screen_viewmodel_uses_run_name_on_resume_after_wait_input() -> 
     waiting_port = FakeWaitingPort(
         WaitingInputAck(
             status=WaitingInputStatus.ACCEPTED,
+            accepted=True,
             run_id="run-1234",
             message="",
         )

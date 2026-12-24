@@ -115,7 +115,8 @@ An agent with no reported usage returns `usages: []`. Missing runs or agents
 return `RUN_NOT_FOUND` or `AGENT_NOT_FOUND`; invalid bounds return `INVALID_INPUT`.
 Failures include `ok: false` and `error`, and exit with code 1.
 
-Use the `sequence_after` and `sequence_until` returned by `input receive --wait`
+Use the `sequence_after` and `sequence_until` returned by `input wait <run_id> --after <sequence_after>`
+(using the cursor returned by `input receive`)
 as `--after` and `--until` to select that execution interval.
 
 ## `stats`

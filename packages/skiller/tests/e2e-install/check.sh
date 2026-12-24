@@ -34,7 +34,9 @@ PY
 # Keep the assertions on the installed CLI, not on repository imports.
 run_id="$(python3 -c 'import json; print(json.load(open("/tmp/first-run.json"))["run_id"])')"
 python3 -c 'import json; assert json.load(open("/tmp/first-run.json"))["status"] == "WAITING"'
-skiller input receive "$run_id" --text 'Reply with exactly FIRST_INSTALL_OK. Do not call tools.' --wait > /tmp/task.json
+skiller input receive "$run_id" --text 'Reply with exactly FIRST_INSTALL_OK. Do not call tools.' > /tmp/task.json
+sequence_after="$(python3 -c 'import json; print(json.load(open("/tmp/task.json"))["sequence_after"])')"
+skiller input wait "$run_id" --after "$sequence_after" --timeout 120 > /tmp/task-wait.json
 skiller status "$run_id" > /tmp/task-status.json
 skiller logs "$run_id" > /tmp/task-logs.json
 python3 - <<'PY'

@@ -106,6 +106,7 @@ def test_submit_waiting_input_use_case_accepts_and_resumes(monkeypatch: pytest.M
         waiting_port = FakeWaitingPort(
             WaitingInputAck(
                 status=WaitingInputStatus.ACCEPTED,
+                accepted=True,
                 run_id="run-5678",
                 message="",
             )
@@ -173,6 +174,7 @@ def test_submit_waiting_input_use_case_rejects_input(monkeypatch: pytest.MonkeyP
         waiting_port = FakeWaitingPort(
             WaitingInputAck(
                 status=WaitingInputStatus.REJECTED,
+                accepted=False,
                 run_id="run-1234",
                 message="error: input rejected",
             )
@@ -229,6 +231,7 @@ def test_submit_waiting_input_use_case_preserves_user_text(
         waiting_port = FakeWaitingPort(
             WaitingInputAck(
                 status=WaitingInputStatus.ACCEPTED,
+                accepted=True,
                 run_id="run-5678",
                 message="",
             )
@@ -259,6 +262,7 @@ def test_submit_waiting_input_use_case_ignores_missing_waiting_run() -> None:
     waiting_port = FakeWaitingPort(
         WaitingInputAck(
             status=WaitingInputStatus.ACCEPTED,
+            accepted=True,
             run_id="run-5678",
             message="",
         )
@@ -289,3 +293,24 @@ def test_submit_waiting_input_use_case_ignores_missing_waiting_run() -> None:
         assert state.view_status.kind == ViewStatusKind.HIDDEN
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("accepted", [True, False, None])
+def test_failed_dispatch_preserves_acceptance_and_run_state(accepted: bool | None) -> None:
+    context = _run_context(
+        run_id="run-1234", run_name="demo", status=RunStatus.WAITING_INPUT,
+    )
+    events = FakeEventsPort()
+    use_case = SubmitWaitingInputUseCase(
+        waiting_port=FakeWaitingPort(WaitingInputAck(
+            status=WaitingInputStatus.ERROR, accepted=accepted,
+            run_id="run-1234", message="error: same detail",
+        )),
+        run_port=FakeRunPort(), events_port=events, context=context,
+    )
+    state = ConsoleScreenState(session_key="main")
+    result = asyncio.run(use_case.execute(FakeObserver(), state=state, text="task"))
+    assert context.status == RunStatus.WAITING_INPUT
+    assert events.subscribed == []
+    assert result.state.view_status.kind == ViewStatusKind.ERROR
+    assert result.state.transcript.items[-1].message == "error: same detail"

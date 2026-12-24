@@ -135,7 +135,6 @@ def test_handle_input_persists_event_for_wait_input_step() -> None:
     result = use_case.execute(HandleInputInput(run_id="run-1", text="database timeout"))
 
     assert result.accepted is True
-    assert result.run_ids == ["run-1"]
     assert result.event_id == "input-1"
     assert steering.pop_calls == [("run-1", SteeringAgentInterrupt)]
     assert store.created_external_events == [

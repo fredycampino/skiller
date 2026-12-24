@@ -91,7 +91,8 @@ skiller input receive <run_id> --text "database timeout"
 To remain attached until the resumed run reaches another wait or finishes:
 
 ```bash
-skiller input receive <run_id> --text "database timeout" --wait
+skiller input receive <run_id> --text "database timeout"
+skiller input wait <run_id> --after <sequence_after>
 ```
 
 For a run blocked on a webhook:

@@ -12,7 +12,6 @@ def test_mapper_builds_handle_input_and_output() -> None:
     request = mapper.to_handle_input(" run-1 ", text=" hello ")
     result = HandleInputResult(
         accepted=True,
-        run_ids=["run-1"],
     )
 
     assert request.run_id == "run-1"
@@ -20,5 +19,16 @@ def test_mapper_builds_handle_input_and_output() -> None:
     assert mapper.to_handle_dict(request, result) == {
         "accepted": True,
         "run_id": "run-1",
-        "matched_runs": ["run-1"],
+    }
+
+
+def test_mapper_returns_rejected_input_with_error() -> None:
+    mapper = InputWaitMapper()
+    request = mapper.to_handle_input(" run-1 ", text="hello")
+    result = HandleInputResult(accepted=False, error="Run is not waiting")
+
+    assert mapper.to_handle_dict(request, result) == {
+        "accepted": False,
+        "run_id": "run-1",
+        "error": "Run is not waiting",
     }

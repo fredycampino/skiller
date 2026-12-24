@@ -1,80 +1,84 @@
 # `skiller input`
 
-Delivers human input to waiting runs and writes JSON to `stdout`.
+## Receive text
 
-## Combinations
+`skiller input receive <run_id> --text "..."`
 
-| Command | Behavior | Returns |
-| --- | --- | --- |
-| `skiller input receive <run_id> --text "..."` | Delivers text input to a waiting run. | Delivery result and resumed run ids. |
-| `skiller input receive <run_id> --text "..." --wait` | Delivers text input and waits for the resumed run to reach another wait or a terminal status. | Delivery result and wait results. |
-
-## Output Model
-
-- `accepted`: whether the input was accepted.
-- `run_id`: run targeted by the input.
-- `matched_runs`: runs matched by the input event.
-- `resumed_runs`: matched runs for which a worker resume was dispatched.
-
-## Receive Text
-
-Command:
-
-```bash
-skiller input receive <run_id> --text "database timeout"
-```
-
-Output:
+Accepts input and dispatches a worker without waiting. `--wait` is not supported.
 
 ```json
 {
   "accepted": true,
   "run_id": "run-uuid",
-  "matched_runs": ["run-uuid"],
-  "resumed_runs": ["run-uuid"]
+  "worker_pid": 12345,
+  "worker_id": "worker-uuid",
+  "sequence_after": 5152
 }
 ```
 
-After accepting input, the CLI dispatches a worker resume for each matched run.
+The cursor is read before input delivery. `worker_id` identifies the dispatch;
+this command does not register worker lifecycle management or implement stopping.
 
-## Receive Text and wait
-
-```bash
-skiller input receive <run_id> --text "Continue the task" --wait
-```
-
-Delivers input and waits until the resumed run reaches `WAITING`, `SUCCEEDED`,
-`FAILED`, or `CANCELLED`. Accepted input also returns `wait_results`:
+Failures return exit code 1 and a structured `error` with `code` and `message`.
+Codes are `INPUT_REJECTED`, `WORKER_START_FAILED`, `RUNTIME_QUERY_ERROR`,
+and `RUNTIME_INITIALIZATION_ERROR`.
+`accepted` means input was saved: it remains true if worker dispatch fails.
+Worker fields are omitted on failure. `sequence_after` is omitted when no run
+snapshot was available. Success returns exit code 0; invalid arguments return 2.
 
 ```json
 {
-  "accepted": true,
+  "accepted": false,
   "run_id": "run-uuid",
-  "matched_runs": ["run-uuid"],
-  "resumed_runs": ["run-uuid"],
-  "wait_results": [
-    {
-      "run_id": "run-uuid",
-      "status": "WAITING",
-      "wait_type": "input",
-      "prompt": "Write a task...",
-      "sequence_after": 5152,
-      "sequence_until": 5180
-    }
-  ]
+  "sequence_after": 5152,
+  "error": {
+    "code": "INPUT_REJECTED",
+    "message": "Run 'run-uuid' is not waiting"
+  }
 }
 ```
 
-- `sequence_after`: `last_event_sequence` from the status read before input delivery;
-  exclusive lower bound.
-- `sequence_until`: `last_event_sequence` from the status read after waiting completes;
-  inclusive upper bound.
+## Wait independently
 
-Both bounds are returned only with `--wait`, for waiting and terminal results.
-Read the interval with `logs --after <sequence_after>` and retain events with
-`sequence <= sequence_until`; concurrent activity may also appear in that interval.
+`skiller input wait <run_id> --after <sequence> [--timeout <seconds>]`
 
-## Exit Code
+Observes the run without sending input or launching a worker. `--after` is a
+required non-negative exclusive cursor and must not exceed the current persisted
+sequence. For `WAITING`, a `RUN_RESUME` event must follow that cursor and `RUN_WAITING`
+must follow the resume. Terminal states return immediately without requiring
+events, including when cleanup removed the resume event.
 
-- `0`: the input was accepted and any matched runs were dispatched for resume.
-- `1`: the input was rejected or a worker resume could not be started.
+`--timeout` is optional, finite and positive, in seconds. Without it, observation
+has no time limit. A timeout ends observation only; it does not stop the worker.
+
+Successful observation returns exit code 0, including when the observed run
+finished with `FAILED` or `CANCELLED`:
+
+```json
+{
+  "run_id": "run-uuid",
+  "status": "WAITING",
+  "wait_type": "input",
+  "prompt": "Write another task",
+  "sequence_after": 5152,
+  "sequence_until": 5180
+}
+```
+
+Terminal results omit waiting metadata. Errors return exit code 1:
+
+```json
+{
+  "run_id": "run-uuid",
+  "sequence_after": 5152,
+  "sequence_until": 5170,
+  "error": {
+    "code": "WAIT_TIMEOUT",
+    "message": "Timed out waiting for run 'run-uuid' after 30 seconds"
+  }
+}
+```
+
+Other error codes are `RUN_NOT_FOUND`, `INVALID_CURSOR`, and
+`RUNTIME_QUERY_ERROR`, and `RUNTIME_INITIALIZATION_ERROR`. `sequence_until` is omitted if no snapshot was read.
+Invalid command arguments return exit code 2.

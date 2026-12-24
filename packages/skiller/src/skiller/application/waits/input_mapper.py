@@ -26,7 +26,6 @@ class InputWaitMapper:
         payload = {
             "accepted": result.accepted,
             "run_id": request.run_id,
-            "matched_runs": result.run_ids,
         }
         if result.error is not None:
             payload["error"] = result.error

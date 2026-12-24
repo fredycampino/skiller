@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from enum import StrEnum
 
 from stui.adapter.cli_invoker import CliInvoker
 from stui.port.waiting_port import WaitingInputAck, WaitingInputStatus
@@ -17,12 +18,14 @@ class CliWaitingAdapter:
         if not normalized_run_id:
             return WaitingInputAck(
                 status=WaitingInputStatus.REJECTED,
+                accepted=False,
                 run_id="",
                 message="error: run_id is required",
             )
         if not normalized_text:
             return WaitingInputAck(
                 status=WaitingInputStatus.REJECTED,
+                accepted=False,
                 run_id=normalized_run_id,
                 message="error: reply text is required",
             )
@@ -30,43 +33,54 @@ class CliWaitingAdapter:
         completed = self.invoker.run("input", "receive", normalized_run_id, "--text", text)
         payload = _parse_waiting_input_payload(completed.stdout)
         if payload is None:
-            detail = (
-                completed.stderr.strip()
-                or completed.stdout.strip()
-                or "runtime command returned invalid JSON"
-            )
             return WaitingInputAck(
                 status=WaitingInputStatus.ERROR,
+                accepted=None,
                 run_id=normalized_run_id,
-                message=f"error: {detail}",
+                message="error: runtime command returned an invalid input response",
             )
 
-        if payload.accepted and not payload.error and payload.run_id:
+        if payload.error is not None:
+            status = WaitingInputStatus.ERROR
+            if not payload.accepted and payload.error.code == WaitingInputErrorCode.INPUT_REJECTED:
+                status = WaitingInputStatus.REJECTED
             return WaitingInputAck(
-                status=WaitingInputStatus.ACCEPTED,
+                status=status,
+                accepted=payload.accepted,
                 run_id=payload.run_id,
-                message="",
+                message=f"error: {payload.error.message}",
             )
-        if payload.accepted and not payload.run_id:
+        if completed.returncode != 0 or not payload.accepted:
             return WaitingInputAck(
                 status=WaitingInputStatus.ERROR,
-                run_id=normalized_run_id,
-                message="error: runtime command returned no run_id",
+                accepted=payload.accepted,
+                run_id=payload.run_id,
+                message="error: runtime command returned an inconsistent input response",
             )
-
-        message = payload.error or "input rejected"
         return WaitingInputAck(
-            status=WaitingInputStatus.REJECTED,
-            run_id=normalized_run_id,
-            message=f"error: {message}",
+            status=WaitingInputStatus.ACCEPTED, accepted=payload.accepted,
+            run_id=payload.run_id, message="",
         )
+
+
+class WaitingInputErrorCode(StrEnum):
+    INPUT_REJECTED = "INPUT_REJECTED"
+    WORKER_START_FAILED = "WORKER_START_FAILED"
+    RUNTIME_QUERY_ERROR = "RUNTIME_QUERY_ERROR"
+    RUNTIME_INITIALIZATION_ERROR = "RUNTIME_INITIALIZATION_ERROR"
+
+
+@dataclass(frozen=True)
+class WaitingInputError:
+    code: WaitingInputErrorCode
+    message: str
 
 
 @dataclass(frozen=True)
 class WaitingInputPayload:
     accepted: bool
     run_id: str
-    error: str
+    error: WaitingInputError | None
 
 
 def _parse_waiting_input_payload(raw: str) -> WaitingInputPayload | None:
@@ -76,8 +90,21 @@ def _parse_waiting_input_payload(raw: str) -> WaitingInputPayload | None:
         return None
     if not isinstance(payload, dict):
         return None
-    return WaitingInputPayload(
-        accepted=bool(payload.get("accepted")),
-        run_id=str(payload.get("run_id", "")).strip(),
-        error=str(payload.get("error", "")).strip(),
-    )
+    accepted = payload.get("accepted")
+    run_id = payload.get("run_id")
+    if not isinstance(accepted, bool) or not isinstance(run_id, str) or not run_id.strip():
+        return None
+    error = None
+    if "error" in payload:
+        raw_error = payload["error"]
+        if not isinstance(raw_error, dict):
+            return None
+        message = raw_error.get("message")
+        if not isinstance(message, str) or not message.strip():
+            return None
+        try:
+            code = WaitingInputErrorCode(raw_error.get("code"))
+        except (ValueError, TypeError):
+            return None
+        error = WaitingInputError(code=code, message=message.strip())
+    return WaitingInputPayload(accepted=accepted, run_id=run_id.strip(), error=error)

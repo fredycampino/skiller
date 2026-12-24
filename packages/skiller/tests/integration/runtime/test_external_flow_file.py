@@ -818,7 +818,7 @@ def test_external_wait_input_file_can_resume_from_cli_input() -> None:
         waiting_run = store.get_run(run_id)
 
         assert input_result.accepted is True
-        assert input_result.run_ids == [run_id]
+        assert input_result.event_id is not None
         assert waiting_run is not None
         assert waiting_run.status == "WAITING"
 
@@ -897,7 +897,7 @@ def test_external_wait_input_loop_does_not_reconsume_previous_input() -> None:
         run_after_first_resume = store.get_run(run_id)
 
         assert first_input.accepted is True
-        assert first_input.run_ids == [run_id]
+        assert first_input.event_id is not None
         assert first_resume.resume_status.value == "RESUMED"
         assert first_resume.status.value == "WAITING"
         assert run_after_first_resume is not None
@@ -912,7 +912,7 @@ def test_external_wait_input_loop_does_not_reconsume_previous_input() -> None:
         run_after_second_resume = store.get_run(run_id)
 
         assert second_input.accepted is True
-        assert second_input.run_ids == [run_id]
+        assert second_input.event_id is not None
         assert second_resume.resume_status.value == "RESUMED"
         assert second_resume.status.value == "WAITING"
         assert run_after_second_resume is not None

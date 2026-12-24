@@ -51,7 +51,6 @@ class SubmitWaitingInputUseCase:
         if ack.status != WaitingInputStatus.ACCEPTED:
             state.transcript.items.append(DispatchErrorItem(message=ack.message))
             state.set_status(kind=ViewStatusKind.ERROR, message="Error")
-            self.context.status = RunStatus.FAILED
             return SubmitWaitingInputResult(state=state)
 
         self.context.activate_run(

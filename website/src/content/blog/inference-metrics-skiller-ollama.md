@@ -239,15 +239,16 @@ An agent with shell access can run the same experiment through the Skiller CLI, 
    skiller run @metrics
    ```
 
-2. **Send the text generation task.** Replace `<run_id>` with the returned ID. `--wait` waits until the agent finishes and asks for another task:
+2. **Send the text generation task.** Replace `<run_id>` with the returned ID. Then wait independently until the agent asks for another task:
 
    ```bash
-   skiller input receive <run_id> --text "$(cat task-1.txt)" --wait
+   skiller input receive <run_id> --text "$(cat task-1.txt)"
+   skiller input wait <run_id> --after <sequence_after>
    ```
 
-   Keep `wait_results[0].sequence_after` and `wait_results[0].sequence_until`
+   Keep `sequence_after` and `sequence_until`
    from the returned JSON. They come from the run status before input delivery
-   and after waiting completes. These fields are only returned with `--wait`.
+   and after waiting completes. Use the cursor from `input receive` as `--after` for `input wait`.
 
 3. **Read the first result and its metrics.** Replace the sequence placeholders
    with those values. With `jq` installed:
@@ -264,7 +265,8 @@ An agent with shell access can run the same experiment through the Skiller CLI, 
 4. **Send the tool experiment to the same run:**
 
    ```bash
-   skiller input receive <run_id> --text "$(cat task-2.txt)" --wait
+   skiller input receive <run_id> --text "$(cat task-2.txt)"
+   skiller input wait <run_id> --after <sequence_after>
    ```
 
 5. **Read the new events** using the same filtered logs command with the second response’s `sequence_after` and `sequence_until`. Inspect `AGENT_ASSISTANT_MESSAGE` for each tool cycle and `AGENT_FINAL_ASSISTANT_MESSAGE` for the final answer. Calculate their speeds using the same formula. Check `AGENT_TOOL_CALL` and `AGENT_TOOL_RESULT` to confirm which commands actually ran and whether any were rejected.

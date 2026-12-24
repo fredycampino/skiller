@@ -14,6 +14,7 @@ class WaitingInputStatus(StrEnum):
 @dataclass(frozen=True)
 class WaitingInputAck:
     status: WaitingInputStatus
+    accepted: bool | None
     run_id: str
     message: str
 

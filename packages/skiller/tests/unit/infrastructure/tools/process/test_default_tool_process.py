@@ -266,8 +266,9 @@ def test_popen_returns_failed_when_stdin_write_fails(
     assert result == ToolProcessStartFailed(error="Tool process could not start: stdin closed")
 
 
-def test_wait_returns_failed_on_process_os_error(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("blocking", [True, False])
+def test_process_read_failure_cleans_up(
+    monkeypatch: pytest.MonkeyPatch, blocking: bool,
 ) -> None:
     process = _FakeProcess(returncode=0)
     _patch_popen(monkeypatch=monkeypatch, process=process)
@@ -281,7 +282,10 @@ def test_wait_returns_failed_on_process_os_error(
     managed = runner._processes[handle.id]
     output_paths = (managed.stdout_path, managed.stderr_path)
 
-    result = runner.wait(ToolProcessWait(handle=handle))
+    if blocking:
+        result = runner.wait(ToolProcessWait(handle=handle))
+    else:
+        result = runner.poll_result(handle, deadline=None)
 
     assert isinstance(result, ToolProcessWaitFailed)
     assert result.error == "Tool process could not complete: read failed"
@@ -380,3 +384,31 @@ class _InterruptedSignal:
     def is_interrupted(self, run_id: str) -> bool:
         _ = run_id
         return True
+
+
+def test_poll_result_collects_finished_process_before_checking_deadline(monkeypatch) -> None:
+    process = _FakeProcess(returncode=None, stdout="done")
+    _patch_popen(monkeypatch=monkeypatch, process=process)
+    runner = DefaultToolProcessRunner()
+    handle = _started_handle(runner.popen(ToolProcessRequest(command=["cmd"])))
+    assert runner.poll_result(handle, deadline=None) is None
+    assert process.wait_calls == []
+    process.returncode = 7
+    result = runner.poll_result(handle, deadline=0)
+    assert isinstance(result, ToolProcessCompleted)
+    assert result.output.stdout == "done"
+    assert result.output.exit_code == 7
+    assert handle.id not in runner._processes
+
+
+def test_poll_result_terminates_overdue_process(monkeypatch) -> None:
+    process = _FakeProcess(returncode=None)
+    _patch_popen(monkeypatch=monkeypatch, process=process)
+    signals = []
+    monkeypatch.setattr(os, "killpg", lambda pid, sig: signals.append((pid, sig)))
+    runner = DefaultToolProcessRunner()
+    handle = _started_handle(runner.popen(ToolProcessRequest(command=["cmd"])))
+    assert runner.poll_result(handle, deadline=float("inf")) is None
+    assert runner.poll_result(handle, deadline=0) == ToolProcessTimedOut()
+    assert signals == [(handle.pid, signal.SIGTERM)]
+    assert handle.id not in runner._processes

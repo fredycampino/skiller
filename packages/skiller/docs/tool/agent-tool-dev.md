@@ -18,7 +18,7 @@ LLM tool call
 -> ToolManager.prepare()
 -> tool.request(ToolInput)
 -> optional tool.policy(config, request)
--> ToolManager.execute_prepared() for direct tools
+-> ToolManager.execute_direct_tool() for direct tools
 -> or ProcessTool.call() + ToolProcessPort + ProcessTool.result() for process tools
 -> ToolResult
 ```
@@ -125,7 +125,7 @@ class MyTool(ToolDefinition[MyToolRequest], Tool[MyToolRequest]):
         )
 ```
 
-`ToolManager.execute_prepared()` validates that the returned `ToolResult.name` matches the prepared tool name.
+`ToolManager.execute_direct_tool()` validates that the returned `ToolResult.name` matches the prepared tool name.
 
 ## Process Tool
 

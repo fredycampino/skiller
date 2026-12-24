@@ -37,6 +37,7 @@ class ToolExecutionRequest:
     max_tool_result_bytes: int
     context_metrics: AgentContextMetrics
     turn_loop: AgentLoop
+    parent_sequence: int | None = None
 
     @property
     def agent_id(self) -> str:

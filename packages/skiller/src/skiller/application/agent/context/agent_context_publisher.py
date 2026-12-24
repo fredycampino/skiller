@@ -10,7 +10,7 @@ from skiller.domain.agent.context.model import (
     AgentAssistantMessageType,
     AgentContextEntry,
 )
-from skiller.domain.agent.llm.model import LLMToolCall, LLMUsage
+from skiller.domain.agent.llm.model import LLMUsage
 from skiller.domain.agent.run.identity import AgentContext, AgentRun
 from skiller.domain.run.run_agent_store_port import RunAgentStorePort
 from skiller.domain.tool.tool_execution_model import (
@@ -210,14 +210,14 @@ class AgentContextPublisher:
         self,
         *,
         request: ToolExecutionRequest,
-        tool_call: LLMToolCall,
-        error: ValueError,
+        tool_name: str,
+        error_message: str | None,
     ) -> AgentContextEntry:
         return self.agent_context_store.append_user_message(
             context=request.context,
             text=self.feedback.invalid_tool_call_arguments(
                 step_id=request.context.agent_id,
-                tool_call=tool_call,
-                error=error,
+                tool_name=tool_name,
+                error_message=error_message,
             ),
         )

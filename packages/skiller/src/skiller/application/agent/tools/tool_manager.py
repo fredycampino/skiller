@@ -1,7 +1,10 @@
+import json
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any
 
 from skiller.application.agent.tools.tool_manager_model import AgentToolRequest
+from skiller.domain.agent.llm.model import LLMToolCall
 from skiller.domain.tool.tool_contract import (
     ConfiguredTool,
     Tool,
@@ -14,6 +17,7 @@ from skiller.domain.tool.tool_contract import (
     ToolResultStatus,
     ToolRuntimeConfig,
 )
+from skiller.domain.tool.tool_execution_model import ToolExecutionRequest
 
 
 @dataclass(frozen=True)
@@ -25,6 +29,7 @@ class PreparedTool:
 
 
 class ToolPrepareFailure(str, Enum):
+    ARGUMENTS_INVALID = "arguments_invalid"
     REQUEST_INVALID = "request_invalid"
     REQUEST_EXCEPTION = "request_exception"
     POLICY_BLOCKED = "policy_blocked"
@@ -38,6 +43,13 @@ class ToolPrepareResult:
     prepared: PreparedTool | None = None
     error: ToolPrepareFailure | None = None
     error_message: str | None = None
+
+
+@dataclass(frozen=True)
+class ToolCallRequest:
+    tool_call_id: str
+    args: dict[str, Any] | None
+    prepare_result: ToolPrepareResult
 
 
 class ToolManager:
@@ -64,6 +76,54 @@ class ToolManager:
         for tool_type in allowed_tools:
             resolved.append(self._get_tool(tool_type))
         return resolved
+
+    def prepare_calls(self, request: ToolExecutionRequest) -> list[ToolCallRequest]:
+        items = []
+        for call in request.response.tool_calls:
+            item = self._prepare_call(request, call)
+            items.append(item)
+            if item.prepare_result.error in {
+                ToolPrepareFailure.REQUEST_EXCEPTION,
+                ToolPrepareFailure.POLICY_EXCEPTION,
+            }:
+                break
+        return items
+
+    def _prepare_call(self, request: ToolExecutionRequest, call: LLMToolCall) -> ToolCallRequest:
+        name = call.function.name
+        try:
+            args = json.loads(call.function.arguments_json or "{}")
+        except json.JSONDecodeError as error:
+            failure = ToolPrepareResult(
+                ok=False,
+                tool_name=name,
+                error=ToolPrepareFailure.ARGUMENTS_INVALID,
+                error_message=f"invalid JSON: {error.msg}",
+            )
+            return ToolCallRequest(tool_call_id=call.id, args=None, prepare_result=failure)
+        if not isinstance(args, dict):
+            failure = ToolPrepareResult(
+                ok=False,
+                tool_name=name,
+                error=ToolPrepareFailure.ARGUMENTS_INVALID,
+                error_message="arguments must decode to a JSON object",
+            )
+            return ToolCallRequest(tool_call_id=call.id, args=None, prepare_result=failure)
+
+        tool_request = AgentToolRequest(
+            run_id=request.context.run_id,
+            step_id=request.context.agent_id,
+            context_id=request.context.context_id,
+            turn_id=request.turn_id,
+            tool_call_id=call.id,
+            tool=name,
+            args=args,
+            allowed_tools=request.allowed_tools,
+            runtime_config=request.runtime_configs.get(name),
+        )
+        return ToolCallRequest(
+            tool_call_id=call.id, args=args, prepare_result=self.prepare(tool_request)
+        )
 
     def prepare(self, request: AgentToolRequest) -> ToolPrepareResult:
         if request.tool not in request.allowed_tools:
@@ -171,12 +231,10 @@ class ToolManager:
             ),
         )
 
-    def execute_prepared(self, prepared: PreparedTool) -> ToolResult:
+    def execute_direct_tool(self, prepared: PreparedTool) -> ToolResult:
         try:
             if not isinstance(prepared.tool, Tool):
-                raise ValueError(
-                    f"Agent tool '{prepared.name}' does not support direct execution"
-                )
+                raise ValueError(f"Agent tool '{prepared.name}' does not support direct execution")
             typed_result = prepared.tool.run(
                 config=prepared.config,
                 request=prepared.request,
@@ -184,9 +242,7 @@ class ToolManager:
             if not isinstance(typed_result, ToolResult):
                 raise ValueError(f"Agent tool '{prepared.name}' returned invalid result")
             if typed_result.name != prepared.name:
-                raise ValueError(
-                    f"Agent tool '{prepared.name}' returned mismatched result name"
-                )
+                raise ValueError(f"Agent tool '{prepared.name}' returned mismatched result name")
             return typed_result
         except Exception as exc:  # noqa: BLE001
             return ToolResult(

@@ -1,6 +1,3 @@
-from skiller.domain.agent.llm.model import LLMToolCall
-
-
 class AgentRunnerFeedback:
     def last_turn_warning(self) -> str:
         return (
@@ -19,11 +16,11 @@ class AgentRunnerFeedback:
         self,
         *,
         step_id: str,
-        tool_call: LLMToolCall,
-        error: ValueError,
+        tool_name: str,
+        error_message: str | None,
     ) -> str:
-        tool_name = str(tool_call.function.name or "").strip() or "unknown"
-        detail = str(error).strip() or "invalid tool call arguments"
+        tool_name = tool_name.strip() or "unknown"
+        detail = (error_message or "").strip() or "invalid tool call arguments"
         return (
             f"[Skiller] Invalid tool call arguments in step '{step_id}' "
             f"for tool '{tool_name}': {detail}. "

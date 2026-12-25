@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -101,6 +102,23 @@ def _model(value: str, context_window_tokens: int) -> LLMModelDefinition:
         context_window_tokens=context_window_tokens,
         max_output_tokens=None,
     )
+
+
+def test_executor_rejects_excess_calls_before_preparation() -> None:
+    context = _FakeAgentContextStore()
+    manager = Mock(spec=ToolManager)
+    executor = _build_executor(context_store=context, tool_manager=manager)
+    request = _request_with_tool("shell", '{"command":"pwd"}')
+    result = executor.execute(replace(request, max_tool_calls=0))
+    manager.prepare_calls.assert_not_called()
+    assert result.items == [
+        ToolExecutionResult(
+            tool_call_id=request.turn_id, tool="agent", status=ToolExecutionStatus.INVALID
+        )
+    ]
+    assert [entry["entry_type"] for entry in context.appended] == [
+        AgentContextEntryType.USER_MESSAGE
+    ]
 
 
 def test_agent_tool_execution_runs_process_tool() -> None:
@@ -270,6 +288,7 @@ def test_agent_tool_execution_interrupts_process_tool() -> None:
     assert [item["entry_type"] for item in context_store.appended] == [
         AgentContextEntryType.TOOL_CALL,
         AgentContextEntryType.TOOL_RESULT,
+        AgentContextEntryType.USER_MESSAGE,
     ]
     assert context_store.appended[1]["payload"] == {
         "type": "tool_result",
@@ -370,18 +389,18 @@ def test_agent_tool_execution_runs_multiple_native_tool_calls() -> None:
     )
     assert [item["entry_type"] for item in context_store.appended] == [
         AgentContextEntryType.TOOL_CALL,
-        AgentContextEntryType.TOOL_RESULT,
         AgentContextEntryType.TOOL_CALL,
         AgentContextEntryType.TOOL_RESULT,
+        AgentContextEntryType.TOOL_RESULT,
     ]
-    assert context_store.appended[1]["payload"]["data"] == {"message": "hello"}
+    assert context_store.appended[2]["payload"]["data"] == {"message": "hello"}
     assert context_store.appended[3]["payload"]["data"] == {"message": "world"}
-    assert "text" not in context_store.appended[1]["payload"]
+    assert "text" not in context_store.appended[2]["payload"]
     assert "text" not in context_store.appended[3]["payload"]
     assert [event["type"] for event in runtime_events.calls] == [
         "tool_call",
-        "tool_result",
         "tool_call",
+        "tool_result",
         "tool_result",
     ]
 
@@ -416,8 +435,8 @@ def test_empty_tool_message_emits_metrics_once_before_multiple_tools() -> None:
     assert [call["type"] for call in events.calls] == [
         "assistant_message",
         "tool_call",
-        "tool_result",
         "tool_call",
+        "tool_result",
         "tool_result",
     ]
     body = events.calls[0]["event"].payload.body
@@ -426,6 +445,10 @@ def test_empty_tool_message_emits_metrics_once_before_multiple_tools() -> None:
     assert body.generation_metrics == metrics
     assert len(context_store.appended) == 5
     assert context_store.entries[0].usage == usage
+    assert all(
+        entry["payload"]["parent_sequence"] == context_store.entries[0].sequence
+        for entry in context_store.appended[1:]
+    )
 
 
 def test_agent_tool_execution_persists_prepare_failure_as_tool_result() -> None:
@@ -645,7 +668,10 @@ def _build_executor(
     )
 
 
-class _RequestExceptionToolManager:
+class _RequestExceptionToolManager(ToolManager):
+    def __init__(self):
+        super().__init__(tools=[])
+
     def prepare(self, request) -> ToolPrepareResult:
         return ToolPrepareResult(
             ok=False,
@@ -655,7 +681,10 @@ class _RequestExceptionToolManager:
         )
 
 
-class _TextOnlyToolManager:
+class _TextOnlyToolManager(ToolManager):
+    def __init__(self):
+        super().__init__(tools=[])
+
     def prepare(self, request) -> ToolPrepareResult:
         return ToolPrepareResult(
             ok=True,
@@ -668,7 +697,7 @@ class _TextOnlyToolManager:
             ),
         )
 
-    def execute_prepared(self, prepared: PreparedTool) -> ToolResult:
+    def execute_direct_tool(self, prepared: PreparedTool) -> ToolResult:
         _ = prepared
         return ToolResult(
             name="notify",
@@ -679,7 +708,10 @@ class _TextOnlyToolManager:
         )
 
 
-class _LargeDataToolManager:
+class _LargeDataToolManager(ToolManager):
+    def __init__(self):
+        super().__init__(tools=[])
+
     def prepare(self, request) -> ToolPrepareResult:
         return ToolPrepareResult(
             ok=True,
@@ -692,7 +724,7 @@ class _LargeDataToolManager:
             ),
         )
 
-    def execute_prepared(self, prepared: PreparedTool) -> ToolResult:
+    def execute_direct_tool(self, prepared: PreparedTool) -> ToolResult:
         _ = prepared
         return ToolResult(
             name="notify",
@@ -703,7 +735,10 @@ class _LargeDataToolManager:
         )
 
 
-class _LargeErrorToolManager:
+class _LargeErrorToolManager(ToolManager):
+    def __init__(self):
+        super().__init__(tools=[])
+
     def prepare(self, request) -> ToolPrepareResult:
         return ToolPrepareResult(
             ok=True,
@@ -716,7 +751,7 @@ class _LargeErrorToolManager:
             ),
         )
 
-    def execute_prepared(self, prepared: PreparedTool) -> ToolResult:
+    def execute_direct_tool(self, prepared: PreparedTool) -> ToolResult:
         _ = prepared
         return ToolResult(
             name="notify",
@@ -1036,6 +1071,13 @@ class _FakeProcessRunner:
     def terminate(self, handle: ToolProcessHandle) -> None:
         self.terminated.append(handle)
 
+    def poll_result(self, handle, *, deadline):
+        if self.wait_error is not None:
+            return ToolProcessWaitFailed(error=self.wait_error)
+        if self.poll(handle) is None:
+            return None
+        return ToolProcessCompleted(output=self.output)
+
     def wait(self, request: ToolProcessWait) -> ToolProcessWaitResult:
         if self.wait_error is not None:
             return ToolProcessWaitFailed(error=self.wait_error)
@@ -1097,3 +1139,49 @@ class _FakeRuntimeEventStore(RuntimeEventStorePort):
 
     def get_last_event(self, run_id: str):  # noqa: ANN201
         raise NotImplementedError
+
+
+def test_concurrent_process_calls_start_before_collecting_and_keep_result_ids() -> None:
+    class Runner(_FakeProcessRunner):
+        def __init__(self):
+            super().__init__()
+            self.started = []
+            self.finished = []
+
+        def popen(self, request):
+            handle = ToolProcessHandle(id=str(len(self.started)), pid=100 + len(self.started))
+            self.started.append(handle)
+            return ToolProcessStarted(handle=handle)
+
+        def poll_result(self, handle, *, deadline):
+            assert len(self.started) == 3
+            if handle.id == "0" and not self.finished:
+                return None
+            self.finished.append(handle.id)
+            return ToolProcessCompleted(
+                output=ToolProcessOutput(exit_code=0, stdout=handle.id, stderr="")
+            )
+
+    runner = Runner()
+    context = _FakeAgentContextStore()
+    executor = _build_executor(context_store=context, process_runner=runner)
+    request = _request_with_tool("shell", '{"command":"pwd"}')
+    calls = tuple(replace(request.response.tool_calls[0], id=f"call-{i}") for i in range(3))
+    result = executor.execute(
+        replace(request, response=replace(request.response, tool_calls=calls))
+    )
+    assert runner.finished == ["1", "2", "0"]
+    assert [item.tool_call_id for item in result.items] == ["call-0", "call-1", "call-2"]
+    assert [entry["entry_type"] for entry in context.appended] == [
+        AgentContextEntryType.TOOL_CALL,
+        AgentContextEntryType.TOOL_CALL,
+        AgentContextEntryType.TOOL_CALL,
+        AgentContextEntryType.TOOL_RESULT,
+        AgentContextEntryType.TOOL_RESULT,
+        AgentContextEntryType.TOOL_RESULT,
+    ]
+    assert [entry["payload"]["tool_call_id"] for entry in context.appended[3:]] == [
+        "call-1",
+        "call-2",
+        "call-0",
+    ]

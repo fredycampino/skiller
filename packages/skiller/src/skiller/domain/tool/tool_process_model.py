@@ -80,3 +80,8 @@ ToolProcessWaitResult: TypeAlias = (
     | ToolProcessInterrupted
     | ToolProcessWaitFailed
 )
+
+
+ToolProcessPollResult: TypeAlias = (
+    ToolProcessCompleted | ToolProcessTimedOut | ToolProcessWaitFailed | None
+)

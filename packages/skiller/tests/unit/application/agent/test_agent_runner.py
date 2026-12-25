@@ -9,6 +9,7 @@ from skiller.application.agent.tools.tool_manager import (
     ToolPrepareFailure,
     ToolPrepareResult,
 )
+from skiller.application.agent.tools.tool_manager import ToolManager as BatchToolManager
 from skiller.application.agent.tools.tool_manager_model import AgentToolRequest
 from skiller.application.tools.notify import NotifyTool
 from skiller.domain.agent.context.model import (
@@ -413,9 +414,9 @@ class _FakeTool:
         self.name = name
 
 
-class _FakeToolManager:
+class _FakeToolManager(BatchToolManager):
     def __init__(self, execute_result: ToolResult | None = None) -> None:
-        self.execute_prepared_calls: list[PreparedTool] = []
+        self.execute_direct_tool_calls: list[PreparedTool] = []
         self.execute_result = execute_result or ToolResult(
             name="notify",
             status=ToolResultStatus.COMPLETED,
@@ -439,15 +440,18 @@ class _FakeToolManager:
             ),
         )
 
-    def execute_prepared(self, prepared: PreparedTool) -> ToolResult:
+    def execute_direct_tool(self, prepared: PreparedTool) -> ToolResult:
         request = prepared.request
         if not isinstance(request, AgentToolRequest):
             raise AssertionError("expected AgentToolRequest")
-        self.execute_prepared_calls.append(prepared)
+        self.execute_direct_tool_calls.append(prepared)
         return self.execute_result
 
 
-class _ExceptionPrepareToolManager:
+class _ExceptionPrepareToolManager(BatchToolManager):
+    def __init__(self):
+        super().__init__(tools=[])
+
     def prepare(self, request: AgentToolRequest) -> ToolPrepareResult:
         return ToolPrepareResult(
             ok=False,
@@ -456,9 +460,9 @@ class _ExceptionPrepareToolManager:
             error_message="request boom",
         )
 
-    def execute_prepared(self, prepared: PreparedTool) -> ToolResult:
+    def execute_direct_tool(self, prepared: PreparedTool) -> ToolResult:
         _ = prepared
-        raise AssertionError("execute_prepared should not be called")
+        raise AssertionError("execute_direct_tool should not be called")
 
 
 class _FakeAppendRuntimeEventUseCase:
@@ -620,8 +624,8 @@ def test_agent_runner_interrupts_inside_tool_execution() -> None:
 
     assert result.final_text is None
     assert result.finish == AgentStopReason.INTERRUPTED
-    assert result.tool_call_count == 0
-    assert tool_manager.execute_prepared_calls == []
+    assert result.tool_call_count == 1
+    assert len(tool_manager.execute_direct_tool_calls) == 1
     assert len(llm.calls) == 1
     assert llm.calls[0].messages == (
         LLMSystemMessage("You are a support agent."),
@@ -630,9 +634,11 @@ def test_agent_runner_interrupts_inside_tool_execution() -> None:
     assert [tool.name for tool in llm.calls[0].tools] == ["notify"]
     assert [item["entry_type"] for item in context_store.appended] == [
         AgentContextEntryType.USER_MESSAGE,
+        AgentContextEntryType.TOOL_CALL,
+        AgentContextEntryType.TOOL_RESULT,
         AgentContextEntryType.USER_MESSAGE,
     ]
-    assert context_store.appended[1]["payload"] == {
+    assert context_store.appended[-1]["payload"] == {
         "type": "user_message",
         "text": "[Skiller] User interrupted the current tool turn.",
     }
@@ -726,7 +732,7 @@ def test_agent_runner_executes_tool_and_emits_events() -> None:
         provider="fake",
         model=_model("model1", 100_000),
     )
-    executed_request = tool_manager.execute_prepared_calls[0].request
+    executed_request = tool_manager.execute_direct_tool_calls[0].request
     assert isinstance(executed_request, AgentToolRequest)
     assert executed_request.tool == "notify"
     assert executed_request.tool_call_id == "openai-call-1"
@@ -923,7 +929,7 @@ def test_agent_runner_reprompts_when_native_tool_call_arguments_are_invalid() ->
     assert result.final_text == "Done."
     assert result.turn_count == 2
     assert result.tool_call_count == 0
-    assert tool_manager.execute_prepared_calls == []
+    assert tool_manager.execute_direct_tool_calls == []
     assert len(llm.calls) == 2
     assert llm.calls[1].messages[:2] == (
         LLMSystemMessage("Be useful."),
@@ -1053,7 +1059,7 @@ def test_agent_runner_uses_plain_text_final_answer_with_tools_enabled() -> None:
     assert result.final_text == "Done."
     assert result.turn_count == 1
     assert result.tool_call_count == 0
-    assert len(tool_manager.execute_prepared_calls) == 0
+    assert len(tool_manager.execute_direct_tool_calls) == 0
     assert len(llm.calls) == 1
     assert llm.calls[0].messages == (
         LLMSystemMessage("Be useful."),

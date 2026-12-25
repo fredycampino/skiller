@@ -30,8 +30,6 @@ from skiller.domain.agent.context.model import (
 from skiller.domain.agent.llm.finish_type import LLMFinishType
 from skiller.domain.agent.llm.model import (
     LLMResponse,
-    LLMToolCall,
-    LLMToolCallFunction,
     LLMUsage,
 )
 from skiller.domain.agent.llm.provider_catalog import LLMModelDefinition
@@ -112,14 +110,8 @@ def test_agent_context_publisher_publishes_tool_feedback_messages() -> None:
     interrupt_entry = publisher.publish_interrupt_feedback(request=request)
     invalid_entry = publisher.publish_invalid_tool_call(
         request=request,
-        tool_call=LLMToolCall(
-            id="call-1",
-            function=LLMToolCallFunction(
-                name="notify",
-                arguments_json='{"message"',
-            ),
-        ),
-        error=ValueError("invalid JSON"),
+        tool_name="notify",
+        error_message="invalid JSON",
     )
 
     assert limit_entry.entry_type == AgentContextEntryType.USER_MESSAGE

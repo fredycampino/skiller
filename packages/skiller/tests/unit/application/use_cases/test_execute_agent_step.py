@@ -14,6 +14,7 @@ from skiller.application.agent.mapper.agent_step_execution_mapper import (
     AgentStepExecutionMapper,
 )
 from skiller.application.agent.tools.tool_manager import PreparedTool, ToolPrepareResult
+from skiller.application.agent.tools.tool_manager import ToolManager as BatchToolManager
 from skiller.application.agent.tools.tool_manager_model import AgentToolRequest
 from skiller.application.use_cases.execute.execute_agent_step import (
     ExecuteAgentStepUseCase,
@@ -482,7 +483,7 @@ class _FakeTool(ToolDefinition[ToolRequest]):
         return ToolRequestResult.valid(ToolRequest())
 
 
-class _FakeToolManager:
+class _FakeToolManager(BatchToolManager):
     def __init__(
         self,
         *,
@@ -496,7 +497,7 @@ class _FakeToolManager:
             error=None,
         )
         self.get_tool_definitions_calls: list[list[str]] = []
-        self.execute_prepared_calls: list[PreparedTool] = []
+        self.execute_direct_tool_calls: list[PreparedTool] = []
 
     def get_tool_definitions(self, allowed_tools: list[str]) -> list[ToolDefinition]:
         self.get_tool_definitions_calls.append(list(allowed_tools))
@@ -517,11 +518,11 @@ class _FakeToolManager:
             ),
         )
 
-    def execute_prepared(self, prepared: PreparedTool) -> ToolResult:
+    def execute_direct_tool(self, prepared: PreparedTool) -> ToolResult:
         request = prepared.request
         if not isinstance(request, AgentToolRequest):
             raise AssertionError("expected AgentToolRequest")
-        self.execute_prepared_calls.append(prepared)
+        self.execute_direct_tool_calls.append(prepared)
         if callable(self.execute_result):
             return self.execute_result(request)
         return self.execute_result
@@ -865,7 +866,7 @@ def test_execute_agent_step_supports_tool_call_then_success() -> None:
         ),
     )
     assert tool_manager.get_tool_definitions_calls == [["notify"]]
-    executed_requests = [prepared.request for prepared in tool_manager.execute_prepared_calls]
+    executed_requests = [prepared.request for prepared in tool_manager.execute_direct_tool_calls]
     assert executed_requests == [
         AgentToolRequest(
             run_id="run-1",
@@ -965,7 +966,7 @@ def test_execute_agent_step_interrupts_and_advances_to_next_step() -> None:
             context_id=context_id,
             message="Agent execution interrupted.",
             turn_count=1,
-            tool_call_count=0,
+            tool_call_count=1,
         ),
     )
     assert store.updated == [

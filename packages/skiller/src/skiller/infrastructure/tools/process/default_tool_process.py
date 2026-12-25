@@ -15,6 +15,7 @@ from skiller.domain.tool.tool_process_model import (
     ToolProcessHandle,
     ToolProcessInterrupted,
     ToolProcessOutput,
+    ToolProcessPollResult,
     ToolProcessRequest,
     ToolProcessStarted,
     ToolProcessStartFailed,
@@ -94,6 +95,20 @@ class DefaultToolProcessRunner(ToolProcessPort):
 
     def poll(self, handle: ToolProcessHandle) -> int | None:
         return self._get_process(handle).process.poll()
+
+    def poll_result(
+        self, handle: ToolProcessHandle, *, deadline: float | None
+    ) -> ToolProcessPollResult:
+        try:
+            if self.poll(handle) is not None:
+                return ToolProcessCompleted(output=self.read(handle))
+            if deadline is None or time.monotonic() < deadline:
+                return None
+            self.terminate(handle)
+            return ToolProcessTimedOut()
+        except (OSError, subprocess.SubprocessError) as error:
+            self._cleanup_failed_process(handle)
+            return ToolProcessWaitFailed(error=f"Tool process could not complete: {error}")
 
     def read(self, handle: ToolProcessHandle) -> ToolProcessOutput:
         managed = self._get_process(handle)

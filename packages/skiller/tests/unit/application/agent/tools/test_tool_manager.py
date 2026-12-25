@@ -1,12 +1,18 @@
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
-from skiller.application.agent.tools.tool_manager import ToolManager, ToolPrepareFailure
+from skiller.application.agent.tools.tool_manager import (
+    ToolManager,
+    ToolPrepareFailure,
+    ToolPrepareResult,
+)
 from skiller.application.agent.tools.tool_manager_model import AgentToolRequest
 from skiller.application.tools.notify import NotifyToolRequest
 from skiller.application.tools.shell import ShellProcessTool, ShellToolRequest
 from skiller.application.tools.shell.config import ShellToolRuntimeConfig
+from skiller.domain.agent.llm.model import LLMToolCall, LLMToolCallFunction
 from skiller.domain.tool.tool_contract import (
     ToolDefinition,
     ToolInput,
@@ -16,6 +22,7 @@ from skiller.domain.tool.tool_contract import (
     ToolRuntimeConfig,
     ToolSchema,
 )
+from skiller.domain.tool.tool_execution_model import ToolExecutionRequest
 
 pytestmark = pytest.mark.unit
 
@@ -171,7 +178,7 @@ def test_router_executes_prepared_tool() -> None:
     prepared = router.prepare(_request()).prepared
 
     assert prepared is not None
-    result = router.execute_prepared(prepared)
+    result = router.execute_direct_tool(prepared)
 
     assert result == command_tool.result
     assert command_tool.run_calls == [ShellToolRequest(command="pwd")]
@@ -256,7 +263,7 @@ def test_router_dispatches_notify_tool() -> None:
     )
 
     assert prepared.prepared is not None
-    result = router.execute_prepared(prepared.prepared)
+    result = router.execute_direct_tool(prepared.prepared)
 
     assert result == ToolResult(
         name="notify",
@@ -283,7 +290,7 @@ def test_router_rejects_mismatched_result_name() -> None:
     prepared = router.prepare(_request())
 
     assert prepared.prepared is not None
-    result = router.execute_prepared(prepared.prepared)
+    result = router.execute_direct_tool(prepared.prepared)
 
     assert result == ToolResult(
         name="shell",
@@ -302,3 +309,98 @@ def test_router_rejects_duplicate_tool_names() -> None:
                 _FakeCommandTool(),
             ]
         )
+
+
+def _batch_manager():
+    manager = ToolManager(tools=[])
+    manager.prepare = Mock()
+    manager.prepare.return_value = ToolPrepareResult(ok=True, tool_name="shell", prepared=Mock())
+    return manager
+
+
+def _batch_request(calls):
+    request = Mock(spec=ToolExecutionRequest)
+    request.response = Mock(tool_calls=calls)
+    request.turn_id = "turn-1"
+    request.context = Mock(run_id="run", agent_id="agent", context_id="context")
+    request.allowed_tools = ["shell"]
+    request.runtime_configs = {}
+    return request
+
+
+def _call(arguments: str, call_id: str = "call-1", name: str = "shell") -> LLMToolCall:
+    return LLMToolCall(
+        id=call_id,
+        function=LLMToolCallFunction(name=name, arguments_json=arguments),
+    )
+
+
+@pytest.mark.parametrize(
+    "arguments, expected",
+    [(' {"command": "pwd"} ', {"command": "pwd"}), ("", {}), ("{}", {})],
+)
+def test_prepare_calls_maps_arguments_and_configuration(arguments, expected):
+    manager = _batch_manager()
+    request = _batch_request([_call(arguments)])
+    config = Mock(spec=ToolRuntimeConfig)
+    request.runtime_configs = {"shell": config}
+    calls = manager.prepare_calls(request)
+    assert calls[0].args == expected
+    assert calls[0].prepare_result is manager.prepare.return_value
+    manager.prepare.assert_called_once_with(
+        AgentToolRequest(
+            run_id="run",
+            step_id="agent",
+            context_id="context",
+            turn_id="turn-1",
+            tool_call_id="call-1",
+            tool="shell",
+            args=expected,
+            allowed_tools=["shell"],
+            runtime_config=config,
+        )
+    )
+
+
+@pytest.mark.parametrize("arguments", ["[]", "null", '"text"', "12", "true"])
+def test_prepare_calls_rejects_non_objects(arguments):
+    manager = _batch_manager()
+    item = manager.prepare_calls(_batch_request([_call(arguments)]))[0]
+    assert item.args is None
+    assert item.prepare_result.error == ToolPrepareFailure.ARGUMENTS_INVALID
+    assert item.prepare_result.error_message == "arguments must decode to a JSON object"
+    manager.prepare.assert_not_called()
+
+
+def test_prepare_calls_preserves_invalid_call_and_continues():
+    manager = _batch_manager()
+    calls = manager.prepare_calls(_batch_request([_call("{", "a", ""), _call("{}", "b")]))
+    assert [item.tool_call_id for item in calls] == ["a", "b"]
+    invalid = calls[0].prepare_result
+    assert invalid.error == ToolPrepareFailure.ARGUMENTS_INVALID
+    assert invalid.error_message.startswith("invalid JSON:")
+    assert invalid.tool_name == ""
+    manager.prepare.assert_called_once()
+    assert manager.prepare.call_args.args[0].tool_call_id == "b"
+
+
+@pytest.mark.parametrize(
+    "failure,expected",
+    [
+        ("request_exception", ["a", "b"]),
+        ("policy_exception", ["a", "b"]),
+        ("request_invalid", ["a", "b", "c"]),
+        ("policy_blocked", ["a", "b", "c"]),
+    ],
+)
+def test_only_technical_failures_stop_preparation(failure, expected):
+    manager = _batch_manager()
+    success = manager.prepare.return_value
+    manager.prepare.side_effect = [
+        success,
+        ToolPrepareResult(ok=False, tool_name="shell", error=ToolPrepareFailure(failure)),
+        success,
+    ]
+    calls = manager.prepare_calls(_batch_request([_call("{}", key) for key in "abc"]))
+    assert [item.tool_call_id for item in calls] == expected
+    assert [call.args[0].tool_call_id for call in manager.prepare.call_args_list] == expected

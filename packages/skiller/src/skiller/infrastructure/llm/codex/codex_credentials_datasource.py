@@ -6,6 +6,7 @@ import json
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 
 class CodexCredentialsError(Exception):
@@ -130,10 +131,17 @@ class CodexCredentialsDatasource:
                 "token_type": refreshed_credentials.token_type,
             }
         )
-        with path.open("w", encoding="utf-8") as file:
-            json.dump(payload, file, indent=2, sort_keys=True)
-            file.write("\n")
-        path.chmod(0o600)
+        # Keep the active file intact if generation is stopped during refresh.
+        target = path.resolve()
+        temporary = NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, delete=False)
+        temporary_path = Path(temporary.name)
+        try:
+            with temporary:
+                json.dump(payload, temporary, indent=2, sort_keys=True)
+                temporary.write("\n")
+            temporary_path.replace(target)
+        finally:
+            temporary_path.unlink(missing_ok=True)
         return refreshed_credentials
 
 

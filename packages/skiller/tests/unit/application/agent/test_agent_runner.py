@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 import pytest
 from helpers.agent_config import agent_runner_config
 from helpers.agent_runner import build_agent_runner
@@ -535,6 +537,23 @@ def _build_runner(
     )
 
 
+def test_agent_runner_stops_generator_and_propagates_generation_error() -> None:
+    runner = _build_runner(context_store=_FakeAgentContextStore(), llm=_FakeLLM(responses=[]))
+    generator = Mock(wraps=runner.llm_generator)
+    generator.generate.side_effect = RuntimeError("generation failed")
+    runner.llm_generator = generator
+    request = AgentRunnerRequest(
+        agent=AgentRun(run_id="run-1", agent_id="support_agent"),
+        config=agent_runner_config(
+            log_request_file=None, system="Be useful.", task="Hi", max_turns=1, tools=()
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="generation failed"):
+        runner.execute(request)
+    generator.stop.assert_called_once_with()
+
+
 def test_agent_runner_returns_final_text_without_tools() -> None:
     context_store = _FakeAgentContextStore()
     llm = _FakeLLM(
@@ -549,6 +568,8 @@ def test_agent_runner_returns_final_text_without_tools() -> None:
     )
     runner = _build_runner(context_store=context_store, llm=llm)
 
+    generator = Mock(wraps=runner.llm_generator)
+    runner.llm_generator = generator
     result = runner.execute(
         AgentRunnerRequest(
             agent=AgentRun(run_id="run-1", agent_id="support_agent"),
@@ -562,6 +583,7 @@ def test_agent_runner_returns_final_text_without_tools() -> None:
         )
     )
 
+    generator.stop.assert_called_once_with()
     assert result.final_text == "Hello back."
     assert result.turn_count == 1
     assert result.tool_call_count == 0
@@ -574,6 +596,40 @@ def test_agent_runner_returns_final_text_without_tools() -> None:
             compacted_sequence=None,
         )
     ]
+
+
+def test_agent_runner_interrupts_generation_without_adding_context() -> None:
+    context_store = _FakeAgentContextStore()
+    append_event = _FakeAppendRuntimeEventUseCase()
+    interrupted = LLMResponse(
+        generation_metrics=None,
+        model=_model("model1", 100_000),
+        finish_type=LLMFinishType.INTERRUPTED,
+    )
+    runner = _build_runner(
+        context_store=context_store,
+        llm=_FakeLLM(responses=[interrupted]),
+        append_runtime_event_use_case=append_event,
+    )
+    result = runner.execute(
+        AgentRunnerRequest(
+            agent=AgentRun(run_id="run-1", agent_id="support_agent"),
+            config=agent_runner_config(
+                log_request_file=None, system="Be useful.", task="Hi", max_turns=2, tools=()
+            ),
+        )
+    )
+
+    assert result.finish == AgentStopReason.INTERRUPTED
+    assert result.error is None
+    assert result.response_model is None
+    assert [entry["entry_type"] for entry in context_store.appended] == [
+        AgentContextEntryType.USER_MESSAGE
+    ]
+    assert [event["event_type"] for event in append_event.calls] == [
+        RuntimeEventType.AGENT_INTERRUPTED
+    ]
+    assert append_event.calls[0]["payload"]["turn_id"] == "turn-1"
 
 
 def test_agent_runner_interrupts_inside_tool_execution() -> None:
@@ -678,8 +734,8 @@ def test_agent_runner_executes_tool_and_emits_events() -> None:
                     estimated_system_tokens=None,
                     cache_read_tokens=None,
                     cache_write_tokens=None,
-                    provider=None,
-                    model=None,
+                    provider="fake",
+                    model=_model("model1", 100_000),
                     prompt_tokens=100,
                     output_tokens=25,
                     total_tokens=125,

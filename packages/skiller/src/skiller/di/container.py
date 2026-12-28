@@ -19,7 +19,10 @@ from skiller.application.agent.event.agent_event_draft_builder import (
     AgentEventDraftBuilder,
 )
 from skiller.application.agent.event.agent_event_publisher import AgentEventPublisher
-from skiller.application.agent.llmodel.llm_model_manager import LLMModelManager
+from skiller.application.agent.llmodel.llm_client_resolve_factory import LLMClientResolveFactory
+from skiller.application.agent.llmodel.llm_generate_executor import LLMGenerateExecutor
+from skiller.application.agent.llmodel.llm_generator import LLMGenerator
+from skiller.application.agent.llmodel.llm_generator_process import LLMGeneratorProcess
 from skiller.application.agent.mapper.agent_step_execution_mapper import (
     AgentStepExecutionMapper,
 )
@@ -268,10 +271,13 @@ def build_runtime_container(
         user_path=user_provider_catalog_path,
         env=os.environ,
     )
-    llm_model = LLMModelManager(
-        client_resolver=DefaultLLMClientResolver(
-            api_key_datasource=OpenAIApiKeyDatasource(env=os.environ),
-        ),
+    client_resolver = DefaultLLMClientResolver(
+        api_key_datasource=OpenAIApiKeyDatasource(env=os.environ),
+    )
+    cached_resolver = LLMClientResolveFactory(client_resolver=client_resolver)
+    llm_generator: LLMGenerator = LLMGeneratorProcess(
+        executor=LLMGenerateExecutor(client_resolver=cached_resolver),
+        steering=agent_steering_store,
     )
     mcp = DefaultMCP()
     tool_process_runner = DefaultToolProcessRunner()
@@ -392,7 +398,7 @@ def build_runtime_container(
         store=store,
         runner=AgentRunner(
             agent_context_store=agent_context_store,
-            llm_model=llm_model,
+            llm_generator=llm_generator,
             context_manager=agent_context_manager,
             error_mapper=AgentErrorMapper(),
             feedback=agent_feedback,

@@ -13,7 +13,7 @@ from skiller.application.agent.event.agent_event_draft_builder import (
     AgentEventDraftBuilder,
 )
 from skiller.application.agent.event.agent_event_publisher import AgentEventPublisher
-from skiller.application.agent.llmodel.llm_model_manager import LLMModelManager
+from skiller.application.agent.llmodel.llm_generator import LLMGenerator
 from skiller.application.agent.mapper.error_mapper import AgentErrorMapper
 from skiller.application.agent.mapper.feedback import AgentRunnerFeedback
 from skiller.application.agent.prompt.prompt_builder import AgentPromptBuilder
@@ -22,7 +22,8 @@ from skiller.application.agent.tools.tool_manager import ToolManager
 from skiller.application.use_cases.run.append_runtime_event import AppendRuntimeEventUseCase
 from skiller.domain.agent.context.context_store_port import AgentContextStorePort
 from skiller.domain.agent.context.model import AgentContextState
-from skiller.domain.agent.llm.port import LLMPort, ResolvedLLMPort
+from skiller.domain.agent.llm.model import LLMResponse
+from skiller.domain.agent.llm.port import LLMPort
 from skiller.domain.agent.llm.provider_catalog import LLMProviderDefinition
 from skiller.domain.agent.llm.request import LLMRequest
 from skiller.domain.event.runtime_event_store_port import RuntimeEventStorePort
@@ -50,13 +51,17 @@ class _NullSteering:
         return []
 
 
-class _FakeLLMClientResolver:
+class _FakeLLMGenerator(LLMGenerator):
     def __init__(self, llm: LLMPort[LLMRequest]) -> None:
         self.llm = llm
 
-    def resolve(self, provider: LLMProviderDefinition) -> ResolvedLLMPort:
-        _ = provider
-        return self.llm
+    def generate(
+        self, *, run_id: str, provider: LLMProviderDefinition, request: LLMRequest
+    ) -> LLMResponse:
+        return self.llm.generate(request)
+
+    def stop(self) -> None:
+        pass
 
 
 class _FakeRunAgentStore:
@@ -164,14 +169,13 @@ def build_agent_runner(
     runtime_event_store = _UseCaseRuntimeEventStore(append_runtime_event_use_case)
     run_agent_store = _FakeRunAgentStore()
     agent_context_state = _FakeAgentContextState()
-    llm_model = LLMModelManager(client_resolver=_FakeLLMClientResolver(llm))
     marker_calculator = AgentContextMarkerCalculator(
         agent_context_store=agent_context_store,
         agent_context_state=agent_context_state,
     )
     return AgentRunner(
         agent_context_store=agent_context_store,
-        llm_model=llm_model,
+        llm_generator=_FakeLLMGenerator(llm),
         context_manager=AgentContextManager(
             agent_context_store=agent_context_store,
             agent_context_state=agent_context_state,

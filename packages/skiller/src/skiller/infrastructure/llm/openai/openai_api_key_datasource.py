@@ -1,3 +1,4 @@
+import os
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -9,7 +10,7 @@ from skiller.domain.agent.llm.provider_catalog import (
 
 class OpenAIApiKeyDatasource:
     def __init__(self, *, env: Mapping[str, str]) -> None:
-        self.env = env
+        self._getenv = os.getenv if env is os.environ else env.get
 
     def get_api_key(self, source: LLMApiKeySource | None) -> str:
         if source is None:
@@ -17,7 +18,7 @@ class OpenAIApiKeyDatasource:
         if source.type == LLMApiKeySourceType.VALUE:
             return source.value
         if source.type == LLMApiKeySourceType.ENV:
-            value = self.env.get(source.value)
+            value = self._getenv(source.value)
             if value is None:
                 raise ValueError(f"Missing LLM API key environment variable: {source.value}")
             return value

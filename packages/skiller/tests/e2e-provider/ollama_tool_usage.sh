@@ -12,7 +12,6 @@ import os
 import tempfile
 from pathlib import Path
 
-from skiller.application.agent.llmodel.llm_model_manager import LLMModelManager
 from skiller.domain.agent.llm.finish_type import LLMFinishType
 from skiller.domain.agent.llm.model import LLMUserMessage
 from skiller.domain.agent.llm.provider_ollama import OllamaLLMRequest
@@ -48,9 +47,10 @@ with tempfile.TemporaryDirectory(prefix="skiller-ollama-provider-") as directory
     ).get_catalog()
     provider = catalog.get("ollama")
     model = catalog.get_model(provider_name="ollama", model_name=os.environ.get("OLLAMA_MODEL", result["model"]))
-    response = LLMModelManager(client_resolver=DefaultLLMClientResolver(
+    client_resolver = DefaultLLMClientResolver(
         api_key_datasource=OpenAIApiKeyDatasource(env={}),
-    )).generate(provider=provider, request=OllamaLLMRequest(
+    )
+    response = client_resolver.resolve(provider).generate(OllamaLLMRequest(
         model=model, messages=(LLMUserMessage("Call get_weather with city Madrid. Do not answer without calling it."),),
         tools=(ProbeTool(),),
     ))

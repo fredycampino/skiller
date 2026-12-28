@@ -100,7 +100,8 @@ reasons.
 | within `loop.max_turns` | continue normal agent turns | append entries produced by each turn | continue |
 | last remaining turn with tools enabled | append last-turn warning before the LLM request | append one control `user_message` once per agent scope | continue |
 | exhausts `loop.max_turns` without final answer | stop without creating a final assistant message | append one control `user_message`; emit `AGENT_MAX_TURNS_EXHAUSTED` | finish `max_turns_exhausted` |
-| interrupt before `max_turns` is exhausted | stop because of steering, not numeric budget | append one control `user_message`; emit `AGENT_INTERRUPTED` | finish `interrupted` |
+| interrupt before or during LLM generation | skip generation or stop the active process | preserve existing context; append no control message or LLM response; emit `AGENT_INTERRUPTED` | finish `interrupted` |
+| interrupt during a tool batch | stop the batch | append one control `user_message`; emit `AGENT_INTERRUPTED` | finish `interrupted` |
 
 ## Notes
 
@@ -114,7 +115,10 @@ reasons.
   and `next`.
 - `request_exception`, `policy_exception`, and invalid final messages are
   technical failures and terminate the agent step.
-- Interrupt is consumed inside the tool loop, not before the LLM call.
+- The generator checks for interrupts before starting the LLM call and after
+  each poll (100 ms timeout). An interrupt takes precedence over a response
+  received in the same poll. The tool loop checks for interrupts separately.
+- An interrupted task does not resume automatically. The user must submit a new task.
 - Interrupt and max-turn exhaustion do not persist final `assistant_message`
   entries.
 - Legacy JSON tool decisions are no longer part of the contract.

@@ -14,6 +14,7 @@ from stui.port.event_models import (
     RunFinishedPayload,
     RunWaitingPayload,
     StepErrorPayload,
+    StepStartedPayload,
     StepSuccessPayload,
     WaitInputOutputValue,
     WaitWebhookOutputValue,
@@ -24,6 +25,7 @@ from stui.usecase.event_transcript_mapper import EventTranscriptMapper
 from stui.usecase.run_event_context import RunEventContext, RunMode, RunStatus
 from stui.viewmodel.console_screen_state import (
     ConsoleScreenState,
+    PromptMode,
     UserInputItem,
     ViewStatusKind,
 )
@@ -405,3 +407,82 @@ def _event(
         created_at=created_at,
         payload=payload,
     )
+
+
+def test_waiting_event_resolves_interrupting_status() -> None:
+    state = ConsoleScreenState()
+    state.set_status(kind=ViewStatusKind.INTERRUPTING)
+    context = _context()
+    _use_case(context=context).execute(
+        state=state,
+        events=[_event(LogEventType.RUN_WAITING, step_type="wait_input",
+                       payload=_run_waiting_payload("New task"))],
+    )
+    assert state.view_status.kind == ViewStatusKind.WAITING
+    assert context.status == RunStatus.WAITING_INPUT
+
+
+@pytest.mark.parametrize("mode", list(PromptMode))
+def test_interrupted_event_only_resets_pending_interrupt_prompt(mode: PromptMode) -> None:
+    state = ConsoleScreenState()
+    state.prompt.mode = mode
+    state.runs_table.visible = mode == PromptMode.RUNS_TABLE
+    _use_case(context=_context()).execute(
+        state=state,
+        events=[_event(LogEventType.AGENT_INTERRUPTED, payload=ErrorPayload(error="interrupted"))],
+    )
+    expected = PromptMode.DEFAULT if mode == PromptMode.INTERRUPT_PENDING else mode
+    assert state.prompt.mode == expected
+    assert state.runs_table.visible == (mode == PromptMode.RUNS_TABLE)
+
+
+@pytest.mark.parametrize("mode", [PromptMode.INTERRUPT_PENDING, PromptMode.RUNS_TABLE])
+@pytest.mark.parametrize("shell_started", [False, True])
+def test_completion_keeps_interrupting_until_next_work_step(
+    mode: PromptMode, shell_started: bool,
+) -> None:
+    state = ConsoleScreenState()
+    state.prompt.mode = mode
+    state.runs_table.visible = mode == PromptMode.RUNS_TABLE
+    state.set_status(kind=ViewStatusKind.INTERRUPTING)
+    events = [
+        _event(
+            LogEventType.STEP_SUCCESS, sequence=1, step_type="agent",
+            payload=StepSuccessPayload(output=OutputPayload(
+                text="Done", value=AgentOutputValue(data={"stop_reason": "final", "final": "Done"}),
+                body_ref=None,
+            )),
+        )
+    ]
+    if shell_started:
+        events.append(_event(
+            LogEventType.STEP_STARTED, sequence=2, step_type="shell",
+            payload=StepStartedPayload(),
+        ))
+    context = _context()
+    _use_case(context=context).execute(state=state, events=events)
+    expected_status = ViewStatusKind.RUNNING if shell_started else ViewStatusKind.INTERRUPTING
+    assert state.view_status.kind == expected_status
+    assert context.status == RunStatus.RUNNING
+    assert state.prompt.mode == (
+        PromptMode.DEFAULT if shell_started and mode == PromptMode.INTERRUPT_PENDING else mode
+    )
+    assert state.runs_table.visible == (mode == PromptMode.RUNS_TABLE)
+
+
+@pytest.mark.parametrize("event_type,step_type,payload", [
+    (LogEventType.AGENT_INTERRUPTED, "agent", ErrorPayload(error="interrupted")),
+    (LogEventType.STEP_STARTED, "agent", StepStartedPayload()),
+    (LogEventType.STEP_STARTED, "wait_input", StepStartedPayload()),
+])
+def test_pending_interrupt_does_not_flash_running(
+    event_type, step_type, payload,
+) -> None:
+    state = ConsoleScreenState()
+    state.set_status(kind=ViewStatusKind.INTERRUPTING)
+    state.prompt.mode = PromptMode.INTERRUPT_PENDING
+    _use_case(context=_context()).execute(
+        state=state, events=[_event(event_type, step_type=step_type, payload=payload)],
+    )
+    assert state.view_status.kind == ViewStatusKind.INTERRUPTING
+    assert state.prompt.mode == PromptMode.INTERRUPT_PENDING

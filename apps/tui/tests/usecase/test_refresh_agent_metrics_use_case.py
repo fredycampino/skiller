@@ -40,9 +40,13 @@ def test_refresh_agent_metrics_updates_state() -> None:
     assert result.state.agent_metrics == metrics
 
 
-def test_refresh_agent_metrics_clears_state() -> None:
-    state = ConsoleScreenState()
-
-    result = RefreshAgentMetricsUseCase().execute(state=state, metrics=None)
-
-    assert result.state.agent_metrics is None
+def test_footer_survives_same_run_input_and_only_clears_on_session_change() -> None:
+    state = ConsoleScreenState(session_key="first")
+    state.agent_metrics = AgentMetricsState(
+        usage=None, context=None, generation_metrics=None, initial_model="configured"
+    )
+    state.load_session(run_id="first")
+    RefreshAgentMetricsUseCase().execute(state=state, metrics=None)
+    assert state.agent_metrics.initial_model == "configured"
+    state.load_session(run_id="second")
+    assert state.agent_metrics is None

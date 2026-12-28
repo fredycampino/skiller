@@ -43,3 +43,22 @@ def test_screen_status_view_renders_waiting_without_prompt() -> None:
 
     assert isinstance(renderable, Text)
     assert renderable.plain == "..."
+
+
+def test_screen_status_view_renders_interrupting() -> None:
+    view = ScreenStatusView(state=ViewStatusState(kind=ViewStatusKind.INTERRUPTING))
+    rendered = view.render()
+    assert isinstance(rendered, Text)
+    assert "Interrupting…" in rendered.plain
+    assert rendered.style == view._theme.color_text_warning
+
+
+def test_interrupting_animation_cycles_through_all_dot_frames() -> None:
+    view = ScreenStatusView(state=ViewStatusState(kind=ViewStatusKind.INTERRUPTING))
+    view.update = Mock()
+    frames = []
+    for _ in range(11):
+        rendered = view.render()
+        frames.append(rendered.plain.split()[0])
+        view._tick()
+    assert frames == ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏", "⠋"]

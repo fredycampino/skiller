@@ -24,6 +24,7 @@ class PromptMode(StrEnum):
 
 
 class ViewStatusKind(StrEnum):
+    INTERRUPTING = "interrupting"
     HIDDEN = "hidden"
     WAITING = "waiting"
     RUNNING = "running"
@@ -395,6 +396,8 @@ class AgentMetricsState:
     usage: AgentStepUsage | None
     generation_metrics: AgentGenerationMetrics | None
     context: AgentStepContext | None
+    pending_model: str | None = None
+    initial_model: str | None = None
 
 
 @dataclass
@@ -527,6 +530,7 @@ class ConsoleScreenState:
         run_id: str,
         run_name: str = "",
     ) -> None:
-        self.agent_metrics = None
+        if self.session_key != run_id:
+            self.agent_metrics = None
         self.session_key = run_id
         self.run_name = run_name

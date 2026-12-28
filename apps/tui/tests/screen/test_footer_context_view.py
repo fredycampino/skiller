@@ -201,3 +201,43 @@ def _metrics(
             model_context_window_tokens=128000,
         ),
     )
+
+
+def test_only_pending_model_name_is_highlighted() -> None:
+    metrics = _metrics(
+        current_tokens=59500, estimated_system_tokens=0, limit_tokens=80000,
+        capacity_tokens=100000, cached_tokens=42000,
+    )
+    metrics.pending_model = "new-model"
+    text = _render_footer_context(
+        metrics=metrics, fallback_text="", theme=DEFAULT_TUI_THEME, bar_width=30,
+    )
+    assert text.plain.startswith("new-model 128K\n59.5k")
+    assert text.style == DEFAULT_TUI_THEME.color_text_secondary
+    assert text.spans[0].style == DEFAULT_TUI_THEME.color_text_success
+    assert text.spans[0].start == 0
+    assert text.spans[0].end == len("new-model")
+
+
+def test_pending_model_is_visible_before_first_usage() -> None:
+    text = _render_footer_context(
+        metrics=AgentMetricsState(
+            usage=None, context=None, generation_metrics=None, pending_model="new-model",
+        ),
+        fallback_text="/ for commands", theme=DEFAULT_TUI_THEME, bar_width=30,
+    )
+    assert text.plain == "new-model"
+    assert text.style == DEFAULT_TUI_THEME.color_text_success
+
+
+def test_configured_model_uses_normal_color_before_first_usage() -> None:
+    rendered = _render_footer_context(
+        metrics=AgentMetricsState(
+            usage=None, context=None, generation_metrics=None, initial_model="configured"
+        ),
+        fallback_text="/ for commands",
+        theme=DEFAULT_TUI_THEME,
+        bar_width=30,
+    )
+    assert rendered.plain == "configured"
+    assert rendered.style == DEFAULT_TUI_THEME.color_text_secondary

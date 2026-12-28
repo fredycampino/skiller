@@ -56,13 +56,13 @@ class ScreenStatusView(Static):
         self._rendered_state = rendered_state
 
     def _tick(self) -> None:
-        self._frame_index = (self._frame_index + 1) % len(self._theme.status_spinner_frames)
+        self._frame_index += 1
         self.update(self.render())
 
     def _sync_timer(self) -> None:
         if self._timer is None:
             return
-        if self._state.kind == ViewStatusKind.RUNNING:
+        if self._state.kind in {ViewStatusKind.RUNNING, ViewStatusKind.INTERRUPTING}:
             self._timer.resume()
             return
         self._timer.pause()
@@ -70,8 +70,13 @@ class ScreenStatusView(Static):
     def render(self) -> Text | str:
         if self._state.kind == ViewStatusKind.HIDDEN:
             return ""
+        if self._state.kind == ViewStatusKind.INTERRUPTING:
+            frames = self._theme.interrupt_spinner_frames
+            frame = frames[self._frame_index % len(frames)]
+            return Text(f"{frame} Interrupting…", style=self._theme.color_text_warning)
         if self._state.kind == ViewStatusKind.RUNNING:
-            frame = self._theme.status_spinner_frames[self._frame_index]
+            frames = self._theme.status_spinner_frames
+            frame = frames[self._frame_index % len(frames)]
             return f"{frame} Running"
         if self._state.kind == ViewStatusKind.WAITING:
             waiting_style = f"{self._theme.color_text_secondary} dim"

@@ -64,22 +64,39 @@ class EventStateUseCase:
         if event.event_type == LogEventType.INPUT_RECEIVED:
             return
 
+        keeps_interrupting = (
+            event.event_type in {LogEventType.AGENT_INTERRUPTED, LogEventType.STEP_SUCCESS}
+            or (
+                event.event_type == LogEventType.STEP_STARTED
+                and event.step_type in {"agent", "wait_input", "wait_webhook", "wait_channel"}
+            )
+        )
+        if state.view_status.kind == ViewStatusKind.INTERRUPTING and keeps_interrupting:
+            return
+
+        resolves_interrupt = event.event_type in {
+            LogEventType.AGENT_INTERRUPTED,
+            LogEventType.STEP_STARTED,
+            LogEventType.STEP_SUCCESS,
+        }
+        if resolves_interrupt and state.prompt.mode == PromptMode.INTERRUPT_PENDING:
+            state.prompt.mode = PromptMode.DEFAULT
+
+        if resolves_interrupt:
+            state.set_status(kind=ViewStatusKind.RUNNING)
+            self.context.status = RunStatus.RUNNING
+            return
+
         if event.event_type in {
             LogEventType.AGENT_ASSISTANT_MESSAGE,
             LogEventType.AGENT_FINAL_ASSISTANT_MESSAGE,
             LogEventType.AGENT_TOOL_CALL,
             LogEventType.AGENT_TOOL_RESULT,
-            LogEventType.AGENT_INTERRUPTED,
             LogEventType.AGENT_MAX_TURNS_EXHAUSTED,
             LogEventType.AGENT_CONTEXT_COMPACTED,
-            LogEventType.STEP_STARTED,
         }:
-            state.set_status(kind=ViewStatusKind.RUNNING)
-            self.context.status = RunStatus.RUNNING
-            return
-
-        if event.event_type == LogEventType.STEP_SUCCESS:
-            state.set_status(kind=ViewStatusKind.RUNNING)
+            if state.view_status.kind != ViewStatusKind.INTERRUPTING:
+                state.set_status(kind=ViewStatusKind.RUNNING)
             self.context.status = RunStatus.RUNNING
             return
 

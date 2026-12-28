@@ -430,6 +430,7 @@ def test_interrupt_running_agent_turn_blocks_repeated_escape_while_ack_is_pendin
         first_interrupt = asyncio.create_task(viewmodel.interrupt_running_agent_turn())
         await started.wait()
 
+        assert viewmodel.state.view_status.kind == ViewStatusKind.INTERRUPTING
         assert viewmodel.state.prompt.mode == PromptMode.INTERRUPT_PENDING
 
         interrupted = await viewmodel.interrupt_running_agent_turn()
@@ -440,9 +441,41 @@ def test_interrupt_running_agent_turn_blocks_repeated_escape_while_ack_is_pendin
         release.set()
         assert await first_interrupt is True
         assert agent_port.called_with == ["run-1234"]
+        assert viewmodel.state.view_status.kind == ViewStatusKind.INTERRUPTING
         assert viewmodel.state.prompt.mode == PromptMode.INTERRUPT_PENDING
 
     asyncio.run(run())
+
+
+def test_opening_and_closing_runs_does_not_allow_duplicate_interrupt() -> None:
+    async def run() -> None:
+        agent_port = FakeAgentPort(
+            ack=CommandAck(status=CommandAckStatus.ACCEPTED, message="accepted")
+        )
+        viewmodel = build_viewmodel(
+            session_key="main",
+            run_port=FakeRunPort(CommandAck(status=CommandAckStatus.ACCEPTED, message="unused")),
+            waiting_port=FakeWaitingPort(),
+            agent_port=agent_port,
+            runs_port=FakeRunsPort(),
+        )
+        viewmodel._run_event_context.run_id = "run-1234"  # noqa: SLF001
+        viewmodel._run_event_context.mode = RunMode.CHAT  # noqa: SLF001
+        viewmodel._run_event_context.status = RunStatus.RUNNING  # noqa: SLF001
+
+        assert await viewmodel.interrupt_running_agent_turn()
+        await viewmodel.submit("/runs")
+        assert viewmodel.state.runs_table.visible
+        assert viewmodel.state.prompt.mode == PromptMode.RUNS_TABLE
+        assert viewmodel.state.view_status.kind == ViewStatusKind.INTERRUPTING
+
+        viewmodel.hide_runs_table()
+        assert viewmodel.state.prompt.mode == PromptMode.INTERRUPT_PENDING
+        assert not await viewmodel.interrupt_running_agent_turn()
+        assert agent_port.called_with == ["run-1234"]
+
+    with patched_to_thread(list_runs_use_case_module):
+        asyncio.run(run())
 
 
 def test_prompt_change_populates_matching_commands() -> None:
@@ -1276,7 +1309,9 @@ def test_console_screen_viewmodel_on_start_runs_initial_arguments() -> None:
         run_port = FakeRunPort(
             CommandAck(status=CommandAckStatus.ACCEPTED, run_id="run-initial")
         )
+        models = FakeModelsPort()
         viewmodel = build_viewmodel(
+            models_port=models,
             session_key="main",
             initial_run_args=("@pr", "--arg", "title=My pull request"),
             run_port=run_port,
@@ -1285,6 +1320,9 @@ def test_console_screen_viewmodel_on_start_runs_initial_arguments() -> None:
 
         await viewmodel.on_start()
 
+        assert models.called_with == ["run-initial"]
+        assert viewmodel.state.agent_metrics.initial_model == "gpt-5.5"
+        assert viewmodel.state.agent_metrics.usage is None
         assert run_port.called_with == ["@pr --arg 'title=My pull request'"]
         assert viewmodel.state.session_key == "run-initial"
         assert viewmodel.state.run_name == "@pr --arg 'title=My pull request'"

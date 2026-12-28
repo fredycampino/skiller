@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from textual import events
 from textual.app import ComposeResult
@@ -124,17 +124,10 @@ def _footer_state(
     run_name: str | None,
     metrics: AgentMetricsState | None,
 ) -> FooterState:
-    metrics_snapshot = None
-    if metrics is not None:
-        metrics_snapshot = AgentMetricsState(
-            usage=metrics.usage,
-            generation_metrics=metrics.generation_metrics,
-            context=metrics.context,
-        )
     return FooterState(
         session_key=session_key,
         run_name=run_name,
-        metrics=metrics_snapshot,
+        metrics=replace(metrics) if metrics is not None else None,
     )
 
 

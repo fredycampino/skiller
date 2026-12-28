@@ -81,6 +81,15 @@ class ConsoleScreenViewModel(LogEventsListener):
         if start_result.started_auth or started_initial_run or resumed:
             self._schedule_refresh_agent_context_stats()
 
+        if started_initial_run or resumed:
+            await self._load_active_model()
+
+    async def _load_active_model(self) -> None:
+        await self._use_cases.load_active_model.execute(
+            state=self.state, run_id=self._run_event_context.run_id,
+        )
+        self._emit_state()
+
     def notify(self, events: list[LogEvent]) -> None:
         result = self._use_cases.event_state.execute(
             state=self.state,
@@ -245,6 +254,7 @@ class ConsoleScreenViewModel(LogEventsListener):
             )
             self.state = result.state
             self._emit_state()
+            await self._load_active_model()
             return
 
         if command.kind == CommandKind.AUTH:
@@ -424,15 +434,13 @@ class ConsoleScreenViewModel(LogEventsListener):
             return False
         if not self._run_event_context.run_id.strip():
             return False
-        if self.state.prompt.mode == PromptMode.INTERRUPT_PENDING:
+        if self.state.view_status.kind == ViewStatusKind.INTERRUPTING:
             return False
-
-        self.state.prompt.mode = PromptMode.INTERRUPT_PENDING
-        self._emit_state()
 
         result = await self._use_cases.interrupt_agent_turn.execute(
             state=self.state,
             run_id=self._run_event_context.run_id,
+            on_state_changed=self._emit_state,
         )
         self.state = result.state
         if not result.interrupted:
@@ -482,7 +490,7 @@ class ConsoleScreenViewModel(LogEventsListener):
 
     def _should_keep_interrupt_pending(self) -> bool:
         return (
-            self.state.prompt.mode == PromptMode.INTERRUPT_PENDING
+            self.state.view_status.kind == ViewStatusKind.INTERRUPTING
             and self._run_event_context.status == RunStatus.RUNNING
             and self._run_event_context.mode == RunMode.CHAT
         )

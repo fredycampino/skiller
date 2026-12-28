@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from math import ceil
 
 from rich.text import Text
@@ -77,11 +78,7 @@ class FooterContextView(Static):
 def _metrics_snapshot(metrics: AgentMetricsState | None) -> AgentMetricsState | None:
     if metrics is None:
         return None
-    return AgentMetricsState(
-        usage=metrics.usage,
-        context=metrics.context,
-        generation_metrics=metrics.generation_metrics,
-    )
+    return replace(metrics)
 
 
 def _render_footer_context(
@@ -91,28 +88,35 @@ def _render_footer_context(
     theme: TuiTheme,
     bar_width: int,
 ) -> Text:
-    if metrics is None or metrics.usage is None or metrics.context is None:
+    if metrics is None:
         return Text(fallback_text, style=theme.color_text_secondary)
     usage = metrics.usage
     context = metrics.context
     if (
-        usage.model is None
+        usage is None
+        or usage.model is None
         or usage.prompt_tokens is None
+        or context is None
         or context.effective_window_tokens is None
         or context.max_total_tokens_ratio is None
     ):
-        return Text(fallback_text, style=theme.color_text_secondary)
+        if metrics.pending_model is None:
+            return Text(metrics.initial_model or fallback_text, style=theme.color_text_secondary)
+        text = Text(metrics.pending_model, style=theme.color_text_success)
+        if usage is not None and usage.prompt_tokens is not None:
+            tokens = _format_agent_tokens(usage.prompt_tokens)
+            text.append(f"\n{tokens}", style=theme.color_text_secondary)
+        return text
     current_tokens = usage.prompt_tokens
     estimated_system_tokens = usage.estimated_system_tokens or 0
     capacity_tokens = context.effective_window_tokens
     limit_tokens = int(capacity_tokens * context.max_total_tokens_ratio)
     cached_tokens = usage.cache_read_tokens or 0
-    model_label = usage.model
+    text = Text(metrics.pending_model or usage.model, style=theme.color_text_secondary)
+    if metrics.pending_model is not None:
+        text.stylize(theme.color_text_success, 0, len(metrics.pending_model))
     if context.model_context_window_tokens is not None:
-        model_label = (
-            f"{model_label} {_format_limit_tokens(context.model_context_window_tokens)}"
-        )
-    text = Text(model_label, style=theme.color_text_secondary)
+        text.append(f" {_format_limit_tokens(context.model_context_window_tokens)}")
     text.append("\n")
     text.append(
         _token_header(

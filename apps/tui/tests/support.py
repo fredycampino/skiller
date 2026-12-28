@@ -51,6 +51,7 @@ def build_viewmodel(
     strings: TuiStrings | None = None,
 ) -> ConsoleScreenViewModel:
     resolved_events_port = events_port or FakeEventsPort()
+    models_port = models_port or FakeModelsPort()
     resolved_installation_state_port = (
         installation_state_port or FakeInstallationStatePort()
     )

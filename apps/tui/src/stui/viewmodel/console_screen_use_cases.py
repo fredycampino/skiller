@@ -15,6 +15,7 @@ from stui.usecase.interrupt_agent_turn_use_case import (
 from stui.usecase.list_auth_providers_use_case import ListAuthProvidersUseCase
 from stui.usecase.list_models_use_case import ListModelsUseCase
 from stui.usecase.list_runs_use_case import ListRunsUseCase
+from stui.usecase.load_active_model_use_case import LoadActiveModelUseCase
 from stui.usecase.load_session_from_post_use_case import LoadSessionFromPostUseCase
 from stui.usecase.move_completion_use_case import (
     MoveCompletionUseCase,
@@ -65,6 +66,7 @@ class ConsoleScreenUseCases:
     open_notify_action: OpenNotifyActionUseCase
     prompt_enter: PromptEnterUseCase
     project_agent_metrics: ProjectAgentMetricsUseCase
+    load_active_model: LoadActiveModelUseCase
     refresh_agent_metrics: RefreshAgentMetricsUseCase
     refresh_agent_context_stats: RefreshAgentContextStatsUseCase
     notify_action: ProjectNotifyActionUseCase

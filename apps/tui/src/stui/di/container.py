@@ -46,6 +46,7 @@ from stui.usecase.interrupt_agent_turn_use_case import (
 from stui.usecase.list_auth_providers_use_case import ListAuthProvidersUseCase
 from stui.usecase.list_models_use_case import ListModelsUseCase
 from stui.usecase.list_runs_use_case import ListRunsUseCase
+from stui.usecase.load_active_model_use_case import LoadActiveModelUseCase
 from stui.usecase.load_session_from_post_use_case import LoadSessionFromPostUseCase
 from stui.usecase.move_completion_use_case import (
     MoveCompletionUseCase,
@@ -199,6 +200,7 @@ def build_tui_container(
             notify_action_port=resolved_notify_action_port,
         ),
         project_agent_metrics=ProjectAgentMetricsUseCase(),
+        load_active_model=LoadActiveModelUseCase(models_port=resolved_models_port),
         refresh_agent_metrics=RefreshAgentMetricsUseCase(),
         refresh_agent_context_stats=RefreshAgentContextStatsUseCase(
             agent_port=resolved_agent_port,

@@ -43,6 +43,7 @@ class TuiTheme:
     status_icon_waiting: str = "◌"
     status_icon_success: str = "✓"
     status_icon_error: str = "×"
+    interrupt_spinner_frames: tuple[str, ...] = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
     status_animation_interval: float = 0.1
     slash_command_name_width: int = 8
     autocomplete_visible_lines: int = 6

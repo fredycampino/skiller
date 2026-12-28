@@ -4,8 +4,26 @@ All notable changes to this project should be summarized here before a version i
 
 ## Unreleased
 
+## 0.1.0-beta.60 - 2026-12-28
+
 ### Breaking Changes
 - Remove `input receive --wait`; use `input wait <run_id> --after <sequence_after>` with an optional timeout. Input delivery now returns worker PID, dispatch UUID and the pre-delivery cursor, with structured error codes and messages. Remove the former `matched_runs`, `resumed_runs`, and `wait_results` fields; independent wait results expose the sequence bounds directly. Webhook and channel responses are unchanged.
+
+### Added
+- Support interrupting LLM generation before or during a request, stopping the isolated generation process without persisting partial responses.
+- Execute process tools concurrently and support interrupting the active tool batch.
+
+### Changed
+- Reuse LLM clients in a child process during agent execution and release the process when the task finishes.
+
+### Fixed
+- Write refreshed Codex credentials atomically to preserve the existing credentials if generation is interrupted during a write.
+
+### Documentation
+- Update the agent loop contract for LLM and tool interruptions.
+
+### Notes
+- Includes PRs #208, #209, and #210.
 
 ## 0.1.0-beta.59 - 2026-12-23
 

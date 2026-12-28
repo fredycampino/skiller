@@ -115,6 +115,13 @@ class OpenAILLMProviderDefinition:
             raise ValueError("OpenAI LLM provider top_p must be greater than zero and at most one")
         object.__setattr__(self, "options", MappingProxyType(dict(self.options)))
 
+    def __getstate__(self) -> dict[str, object]:
+        return {**vars(self), "options": dict(self.options)}
+
+    def __setstate__(self, state: dict[str, object]) -> None:
+        vars(self).update(state)
+        self.__post_init__()
+
 
 @dataclass(frozen=True)
 class BedrockLLMProviderDefinition:

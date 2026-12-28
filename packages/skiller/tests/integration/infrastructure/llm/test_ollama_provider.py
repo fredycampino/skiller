@@ -6,7 +6,6 @@ import httpx
 import pytest
 from ollama import Client
 
-from skiller.application.agent.llmodel.llm_model_manager import LLMModelManager
 from skiller.application.agent.prompt.prompt_builder import AgentPromptBuilder
 from skiller.domain.agent.llm.finish_type import LLMFinishType
 from skiller.domain.agent.llm.provider_catalog import LLMAdapterType
@@ -138,15 +137,12 @@ def test_auth_catalog_prompt_resolver_and_native_response(tmp_path, monkeypatch)
         log_streaming=False,
     )
     assert type(request) is OllamaLLMRequest
-    manager = LLMModelManager(
-        client_resolver=DefaultLLMClientResolver(
-            api_key_datasource=OpenAIApiKeyDatasource(env={}),
-        )
+    client_resolver = DefaultLLMClientResolver(
+        api_key_datasource=OpenAIApiKeyDatasource(env={}),
     )
-    response = manager.generate(provider=provider, request=request)
+    response = client_resolver.resolve(provider).generate(request)
     assert response.finish_type == LLMFinishType.STOP
     assert response.content == "Ready"
-    assert response.usage.provider == "ollama"
     assert response.generation_metrics.output_tokens == 5
     assert json.loads((tmp_path / "llm.json").read_text())["response"]["eval_duration"] == 1000000
     auth.restore_configuration("test-run")

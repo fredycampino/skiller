@@ -87,6 +87,23 @@ def test_codex_credentials_datasource_refreshes_credentials(
     assert credentials_file.stat().st_mode & 0o777 == 0o600
 
 
+def test_failed_refresh_preserves_previous_credentials(tmp_path, monkeypatch) -> None:
+    path = tmp_path / "credentials.json"
+    previous = json.dumps(_credentials_payload(access_token="old-token"))
+    path.write_text(previous, encoding="utf-8")
+
+    def fail_write(payload, file, **kwargs):
+        file.write("{")
+        raise OSError("write failed")
+
+    monkeypatch.setattr(json, "dump", fail_write)
+    with pytest.raises(OSError, match="write failed"):
+        CodexCredentialsDatasource().refresh(str(path), {"access_token": "new-token"})
+
+    assert path.read_text(encoding="utf-8") == previous
+    assert list(tmp_path.iterdir()) == [path]
+
+
 def test_codex_credentials_datasource_extracts_account_id_from_token(tmp_path) -> None:
     credentials_file = tmp_path / "openai-codex.json"
     token = _token_with_claims(

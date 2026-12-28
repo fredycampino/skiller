@@ -3,6 +3,7 @@ from enum import Enum
 
 class LLMFinishType(str, Enum):
     STOP = "stop"
+    INTERRUPTED = "interrupted"
     TOOL_CALLS = "tool_calls"
     INVALID_RESPONSE_LENGTH = "invalid_response_length"
     INVALID_RESPONSE_CONTENT_FILTER = "invalid_response_content_filter"

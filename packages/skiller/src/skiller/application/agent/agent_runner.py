@@ -5,7 +5,7 @@ from skiller.application.agent.context.agent_context_publisher import (
     AgentContextPublisher,
 )
 from skiller.application.agent.event.agent_event_publisher import AgentEventPublisher
-from skiller.application.agent.llmodel.llm_model_manager import LLMModelManager
+from skiller.application.agent.llmodel.llm_generator import LLMGenerator
 from skiller.application.agent.mapper.error_mapper import AgentErrorMapper
 from skiller.application.agent.mapper.feedback import AgentRunnerFeedback
 from skiller.application.agent.runner_state import (
@@ -28,7 +28,7 @@ class AgentRunner:
         self,
         *,
         agent_context_store: AgentContextStorePort,
-        llm_model: LLMModelManager,
+        llm_generator: LLMGenerator,
         context_manager: AgentContextManager,
         error_mapper: AgentErrorMapper,
         feedback: AgentRunnerFeedback,
@@ -37,7 +37,7 @@ class AgentRunner:
         tool_execution: AgentToolExecutor,
     ) -> None:
         self.agent_context_store = agent_context_store
-        self.llm_model = llm_model
+        self.llm_generator = llm_generator
         self.context_manager = context_manager
         self.error_mapper = error_mapper
         self.feedback = feedback
@@ -46,6 +46,12 @@ class AgentRunner:
         self.tool_execution = tool_execution
 
     def execute(self, request: AgentRunnerRequest) -> AgentRunnerResult:
+        try:
+            return self.generate(request)
+        finally:
+            self.llm_generator.stop()
+
+    def generate(self, request: AgentRunnerRequest) -> AgentRunnerResult:
         config = request.config
         tools_enabled = bool(config.tools)
         context_metrics = config.context_metrics()
@@ -71,10 +77,19 @@ class AgentRunner:
                 config=config,
             )
             turn_id = context_request.turn_id
-            response = self.llm_model.generate(
+            response = self.llm_generator.generate(
+                run_id=context.run_id,
                 provider=config.provider_definition,
                 request=context_request.llm_request,
             )
+            if response.finish_type == LLMFinishType.INTERRUPTED:
+                state.finish_interrupted()
+                self.event_publisher.emit_interrupted(
+                    run_id=context.run_id,
+                    step_id=context.agent_id,
+                    turn_id=turn_id,
+                )
+                break
             state.record_llm_response(response)
             if response.finish_type not in {
                 LLMFinishType.STOP,

@@ -146,8 +146,8 @@ def test_default_database_is_shared_between_working_directories(monkeypatch, tmp
     config_path = tmp_path / "home/.skiller/settings/config.json"
     assert json.loads(config_path.read_text()) == {
         "runtime": {"db_path": "~/.skiller/runtime/global.db"},
-        "flow_paths": [],
-        "instruction_paths": [],
+        "flow_paths": ["$SKILLER_FLOWS"],
+        "instruction_paths": ["$SKILLER_INSTRUCTIONS"],
     }
 
 

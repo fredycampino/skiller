@@ -1,3 +1,5 @@
+import os
+import re
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -8,6 +10,8 @@ from skiller.domain.config.skiller_config import (
     WebhooksConfig,
 )
 from skiller.infrastructure.config.skiller_config_schema import SkillerConfigModel
+
+_PATH_VARIABLE = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
 
 
 class SkillerConfigMapper:
@@ -50,6 +54,13 @@ class SkillerConfigMapper:
             )
             if "{{" in resolved_value or "}}" in resolved_value:
                 raise ValueError(f"Unsupported flow path template: {path_value}")
+            variables = _PATH_VARIABLE.findall(resolved_value)
+            if any(not os.environ.get(braced or plain, "").strip() for braced, plain in variables):
+                continue
+            resolved_value = _PATH_VARIABLE.sub(
+                lambda match: os.environ[match.group(1) or match.group(2)],
+                resolved_value,
+            )
             path = Path(resolved_value).expanduser()
             if not path.is_absolute():
                 path = base_path / path

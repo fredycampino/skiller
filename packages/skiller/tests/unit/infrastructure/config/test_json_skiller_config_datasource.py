@@ -236,3 +236,40 @@ def test_empty_search_paths_match_absent_search_paths(tmp_path: Path) -> None:
         {"flow_paths": [], "instruction_paths": []}, base_path=tmp_path
     )
     assert empty == absent
+
+
+@pytest.mark.parametrize("field", ["flow_paths", "instruction_paths"])
+@pytest.mark.parametrize("reference", ["$SEARCH_ROOT/rules", "${SEARCH_ROOT}/rules"])
+@pytest.mark.parametrize("value", ["/team", "relative", "~/team"])
+def test_search_paths_expand_environment(tmp_path, monkeypatch, field, reference, value):
+    monkeypatch.setenv("SEARCH_ROOT", value)
+    config = SkillerConfigMapper(runtime_cwd=tmp_path).from_json(
+        {field: [reference]}, base_path=tmp_path
+    )
+    path = Path(value).expanduser() / "rules"
+    if not path.is_absolute():
+        path = tmp_path / path
+    assert getattr(config, field) == (path.resolve(),)
+
+
+@pytest.mark.parametrize("field", ["flow_paths", "instruction_paths"])
+@pytest.mark.parametrize("value", [None, "", "   "])
+def test_search_paths_skip_unavailable_variables(tmp_path, monkeypatch, field, value):
+    if value is None:
+        monkeypatch.delenv("SEARCH_ROOT", raising=False)
+    else:
+        monkeypatch.setenv("SEARCH_ROOT", value)
+    config = SkillerConfigMapper(runtime_cwd=tmp_path).from_json(
+        {field: ["./first", "${SEARCH_ROOT}/rules", "./last"]}, base_path=tmp_path
+    )
+    assert getattr(config, field) == (tmp_path / "first", tmp_path / "last")
+
+
+def test_default_path_variables_preserve_config_when_unset(tmp_path, monkeypatch):
+    monkeypatch.delenv("SKILLER_FLOWS", raising=False)
+    monkeypatch.delenv("SKILLER_INSTRUCTIONS", raising=False)
+    mapper = SkillerConfigMapper(runtime_cwd=tmp_path)
+    assert mapper.from_json(
+        {"flow_paths": ["$SKILLER_FLOWS"], "instruction_paths": ["$SKILLER_INSTRUCTIONS"]},
+        base_path=tmp_path,
+    ) == mapper.from_json({}, base_path=tmp_path)

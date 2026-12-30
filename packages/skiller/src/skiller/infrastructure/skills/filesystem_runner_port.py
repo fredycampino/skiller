@@ -1,6 +1,7 @@
 import os
 import re
 import sys
+from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,9 @@ _UNSUPPORTED_HELPER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*\(")
 
 
 class FilesystemRunnerPort(RunnerPort):
+    def __init__(self, instruction_paths: Callable[[], tuple[Path, ...]] | None = None) -> None:
+        self.instruction_paths = instruction_paths or (lambda: (find_packaged_instruction_dir(),))
+
     def load(self, flow_path: Path) -> dict[str, Any]:
         suffix = flow_path.suffix.lower()
         if suffix not in {".yaml", ".yml"}:
@@ -32,11 +36,35 @@ class FilesystemRunnerPort(RunnerPort):
         )
 
     def read_instruction(self, flow_path: Path, reference: str) -> str:
-        if not is_packaged_instruction(reference):
-            file_path = resolve_runtime_file_reference(reference, base_dir=flow_path.parent)
-            return _read_agent_prompt_file(file_path, reference, "instructions")
-        file_path = _find_packaged_instruction_dir() / f"{reference}.md"
-        return _read_agent_prompt_file(file_path, reference, "instructions")
+        try:
+            if not is_packaged_instruction(reference):
+                file_path = resolve_runtime_file_reference(reference, base_dir=flow_path.parent)
+                return _read_agent_prompt_file(file_path, reference, "instructions")
+            for root in self.instruction_paths():
+                if reference.endswith("/"):
+                    directory = root / reference
+                    if not directory.is_dir():
+                        continue
+                    files = sorted(path for path in directory.glob("*.md") if path.is_file())
+                    if not files:
+                        raise AgentPromptFileError(
+                            f"No Markdown files found for instruction {reference!r} in {directory}"
+                        )
+                    return "\n\n".join(
+                        _read_agent_prompt_file(path, reference, "instructions") for path in files
+                    )
+                file_path = root / f"{reference}.md"
+                if file_path.is_file():
+                    return _read_agent_prompt_file(file_path, reference, "instructions")
+        except AgentPromptFileError:
+            raise
+        except (ValueError, OSError, UnicodeError) as exc:
+            raise AgentPromptFileError(
+                f"Cannot resolve agent instructions reference {reference!r}: {exc}"
+            ) from exc
+        raise AgentPromptFileError(
+            f"Instruction {reference!r} not found in configured instruction paths"
+        )
 
     def read_system_file(self, flow_path: Path, file_ref: str) -> str:
         file_path = resolve_runtime_file_reference(file_ref, base_dir=flow_path.parent)
@@ -261,7 +289,7 @@ def _resolve_file_path(*, base_path: Path, file_ref: str) -> Path:
     return resolved_path
 
 
-def _find_packaged_instruction_dir() -> Path:
+def find_packaged_instruction_dir() -> Path:
     for instructions_dir in _packaged_instruction_dir_candidates(Path(__file__).resolve()):
         if instructions_dir.is_dir():
             return instructions_dir

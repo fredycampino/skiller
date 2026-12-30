@@ -451,6 +451,7 @@ def test_config_prints_effective_runtime_configuration(
         runtime=SimpleNamespace(db_path="./runtime.db", log_level="INFO"),
         webhooks=SimpleNamespace(host="127.0.0.1", port=8001),
         flow_paths=("/workspace/flows", "/workspace/apps/agents"),
+        instruction_paths=(),
     )
     service = SimpleNamespace(get_runtime_config=lambda: config)
     monkeypatch.setattr(cli_main, "build_runtime_config_service", lambda: service)
@@ -465,6 +466,7 @@ def test_config_prints_effective_runtime_configuration(
         "runtime": {"db_path": "./runtime.db", "log_level": "INFO"},
         "webhooks": {"host": "127.0.0.1", "port": 8001},
         "flow_paths": ["/workspace/flows", "/workspace/apps/agents"],
+        "instruction_paths": [],
     }
 
 

@@ -192,8 +192,8 @@ steps:
     system: |
       Follow the CI workflow for this step.
     instructions:
-      - "solve-task-style"
-      - "response-style"
+      - "use-iterative-tasks"
+      - "use-response-style"
       - "./repo-rules.md"
     task: '{{output_value("ask_user").payload.text}}'
     tools:
@@ -204,7 +204,7 @@ steps:
 
 Local `instructions` files and legacy `system.file` are resolved relative to the
 selected YAML file directory. Absolute paths and paths escaping that directory
-are rejected. Packaged instruction names must be slugs such as `solve-task-style`.
+are rejected. Packaged instruction names must be slugs such as `use-iterative-tasks`.
 
 ## Validation Rules
 

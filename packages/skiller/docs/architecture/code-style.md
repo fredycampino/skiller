@@ -1,7 +1,8 @@
 # Code Style
 
-The canonical code-style instructions are maintained in
-[`apps/instructions/code-style.md`](../../../../apps/instructions/code-style.md).
+Follow both sources of truth:
 
-This architecture document is only a reference to that source of truth. Do not duplicate the
-rules here.
+- [Python code style](../../../../apps/instructions/use-python-style.md) for general Python conventions.
+- [Skiller development](../../../../apps/instructions/dev-skiller/architecture.md) for workflow, naming, and package rules.
+
+Do not duplicate the rules here.

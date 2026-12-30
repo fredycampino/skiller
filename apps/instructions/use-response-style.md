@@ -1,14 +1,19 @@
-## Response Style
+---
+name: use-response-style
+description: Keep responses concise and easy to scan. Use when writing progress updates and final answers.
+---
 
-### Progress Updates
+# Response Style
+
+## Progress Updates
 
 Keep progress updates short and concrete. State what is being inspected, changed, or verified.
 
-### Final Answer
+## Final Answer
 
 Keep the final answer short and compact. State what changed, what was verified, and what remains. Avoid Markdown layouts that create many blank paragraph separators in persisted transcripts. Prefer dense prose and tight bullets over spaced-out sections.
 
-### Transcript Density
+## Transcript Density
 
 Optimize answers for compact transcript reading.
 
@@ -21,7 +26,7 @@ Optimize answers for compact transcript reading.
 - Do not create section headers unless they materially improve scanning.
 - Keep final answers compact by default; expand only when the user asks for detail.
 
-### Markdown Formatting
+## Markdown Formatting
 
 Use inline code only for short commands, paths, symbols, and identifiers.
 

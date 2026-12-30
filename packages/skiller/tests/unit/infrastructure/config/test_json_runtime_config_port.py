@@ -23,6 +23,7 @@ def test_json_runtime_config_port_returns_mapped_paths_in_order(
             {
                 "version": 1,
                 "flow_paths": ["./flows", "/opt/skiller/flows"],
+                "instruction_paths": ["./instructions"],
             }
         ),
         encoding="utf-8",
@@ -36,6 +37,7 @@ def test_json_runtime_config_port_returns_mapped_paths_in_order(
 
     config = port.get_config(config_path)
 
+    assert config.instruction_paths == ((tmp_path / "settings" / "instructions").resolve(),)
     assert config.flow_paths == (
         (config_path.parent / "flows").resolve(),
         Path("/opt/skiller/flows"),

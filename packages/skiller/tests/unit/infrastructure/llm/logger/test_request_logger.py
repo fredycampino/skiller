@@ -118,13 +118,40 @@ def test_file_llm_request_logger_uses_provider_redaction_hooks(tmp_path) -> None
     }
 
 
-def test_file_llm_request_logger_requires_request_before_response(tmp_path) -> None:
+def test_file_llm_request_logger_skips_response_without_request(tmp_path) -> None:
     _ = tmp_path
     logger = FileLLMRequestLogger()
 
-    with pytest.raises(RuntimeError, match="requires a request log"):
-        logger.log_response(response={"content": "done"})
+    logger.log_response(response={"content": "done"})
+    assert logger.current_path is None
 
 
 def _read_json(path) -> dict[str, object]:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_write_failure_skips_log_and_recovers(tmp_path, caplog):
+    logger = FileLLMRequestLogger(overwrite=True)
+    blocker = tmp_path / "blocker"
+    blocker.write_text("Not a directory")
+    logger.log_request(request={}, file=blocker / "request.json")
+    logger.log_response(response={})
+    logger.log_error(error="API failure")
+    assert logger.current_path is None
+    assert caplog.text == ""
+    blocker.unlink()
+    blocker.mkdir()
+    path = blocker / "request.json"
+    logger.log_request(request={}, file=path)
+    logger.log_response(response={"ok": True})
+    assert _read_json(path)["response"] == {"ok": True}
+
+
+def test_response_write_failure_does_not_raise(tmp_path, monkeypatch, caplog):
+    logger = FileLLMRequestLogger(overwrite=True)
+    path = tmp_path / "request.json"
+    logger.log_request(request={}, file=path)
+    path.unlink()
+    logger.log_response(response={})
+    assert logger.current_path is None
+    assert caplog.text == ""

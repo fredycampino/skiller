@@ -203,7 +203,7 @@ def test_resolves_agent_local_instructions() -> None:
     ]
 
 
-@pytest.mark.parametrize("instructions", [None, "solve-task-style", [""], [1], ["{{env.PATH}}"]])
+@pytest.mark.parametrize("instructions", [None, "use-iterative-tasks", [""], [1], ["{{env.PATH}}"]])
 def test_rejects_invalid_agent_instructions(instructions: object) -> None:
     run = _build_run(current="support_agent")
     run.snapshot = {
@@ -347,7 +347,7 @@ def test_system_file_reference_is_not_generic_template_rendered() -> None:
 
 
 def test_instruction_references_bypass_templates_and_preserve_order() -> None:
-    references = ["response-style", "${RULES_DIR}/rules.md", "../rules.md"]
+    references = ["use-response-style", "${RULES_DIR}/rules.md", "../rules.md"]
     run = _build_run(
         current="reviewer",
         snapshot={
@@ -435,3 +435,31 @@ def test_prompt_file_errors_are_recoverable(
         assert recovered.current_step.step["instructions"] == ["Corrected instructions"]
     else:
         assert recovered.current_step.step["system"] == "Corrected instructions"
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_missing_instruction_variable_is_recoverable(tmp_path, monkeypatch, value):
+    from skiller.domain.agent.config.validation import AgentConfigValidationErrorCode
+    from skiller.infrastructure.skills.filesystem_runner_port import FilesystemRunnerPort
+
+    monkeypatch.delenv("TEST_RULES_FILE", raising=False)
+    if value is not None:
+        monkeypatch.setenv("TEST_RULES_FILE", value)
+    step = {
+        "agent": "support_agent", "system": "Be useful", "task": "Pending",
+        "instructions": ["${TEST_RULES_FILE}"],
+    }
+    run = _build_run(current="support_agent", snapshot={"steps": [step]})
+    run.flow_path = tmp_path / "flow.yaml"
+    use_case = RenderCurrentStepUseCase(_FakeStore(run), FilesystemRunnerPort())
+    result = use_case.execute(run.id)
+    assert result.status == CurrentStepStatus.READY
+    validation = result.current_step.agent_config_validation
+    assert validation.error == AgentConfigValidationErrorCode.PROMPT_FILE_UNREADABLE
+    assert "TEST_RULES_FILE" in validation.message
+    prompt = tmp_path / "rules.md"
+    prompt.write_text("Recovered")
+    monkeypatch.setenv("TEST_RULES_FILE", str(prompt))
+    recovered = use_case.execute(run.id)
+    assert recovered.current_step.agent_config_validation is None
+    assert recovered.current_step.step["instructions"] == ["Recovered"]

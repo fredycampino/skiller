@@ -536,8 +536,8 @@ def test_packaged_instruction_candidates_include_wheel_layout() -> None:
 
 def test_read_packaged_instructions() -> None:
     runner = FilesystemRunnerPort()
-    assert runner.read_instruction(Path("/flows/a.yaml"), "response-style").startswith(
-        "## Response Style"
+    assert runner.read_instruction(Path("/flows/a.yaml"), "use-response-style").startswith(
+        "---\nname: use-response-style\n"
     )
 
 
@@ -565,8 +565,8 @@ def test_read_instruction_paths(tmp_path, monkeypatch, reference) -> None:
 
 
 def test_env_result_slug_remains_a_file_reference(tmp_path, monkeypatch) -> None:
-    (tmp_path / "response-style").write_text("Local rules", encoding="utf-8")
-    monkeypatch.setenv("INSTRUCTION_FILE", "response-style")
+    (tmp_path / "use-response-style").write_text("Local rules", encoding="utf-8")
+    monkeypatch.setenv("INSTRUCTION_FILE", "use-response-style")
     assert FilesystemRunnerPort().read_instruction(tmp_path / "a.yaml", "$INSTRUCTION_FILE") == (
         "Local rules"
     )
@@ -576,3 +576,46 @@ def test_missing_packaged_instruction_does_not_fall_back_to_local_file(tmp_path)
     (tmp_path / "not-a-packaged-instruction").write_text("Local", encoding="utf-8")
     with pytest.raises(AgentPromptFileError):
         FilesystemRunnerPort().read_instruction(tmp_path / "a.yaml", "not-a-packaged-instruction")
+
+
+def test_instruction_search_prefers_directory_and_sorts_markdown(tmp_path):
+    root = tmp_path / "instructions"
+    directory = root / "review"
+    directory.mkdir(parents=True)
+    (directory / "z.md").write_text("Z", encoding="utf-8")
+    (directory / "a.md").write_text("A", encoding="utf-8")
+    (directory / "ignored.txt").write_text("ignored", encoding="utf-8")
+    (root / "review.md").write_text("file", encoding="utf-8")
+    runner = FilesystemRunnerPort(instruction_paths=lambda: (root,))
+    assert runner.read_instruction(tmp_path / "flow.yaml", "review/") == "A\n\nZ"
+
+
+def test_instruction_search_respects_root_order(tmp_path):
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    first.mkdir()
+    (second / "review").mkdir(parents=True)
+    (first / "review.md").write_text("first", encoding="utf-8")
+    (second / "review" / "SKILL.md").write_text("second", encoding="utf-8")
+    runner = FilesystemRunnerPort(instruction_paths=lambda: (first, second))
+    assert runner.read_instruction(tmp_path / "flow.yaml", "review") == "first"
+
+
+def test_empty_instruction_directory_does_not_fall_back(tmp_path):
+    (tmp_path / "review").mkdir()
+    (tmp_path / "review.md").write_text("file", encoding="utf-8")
+    runner = FilesystemRunnerPort(instruction_paths=lambda: (tmp_path,))
+    with pytest.raises(AgentPromptFileError, match="No Markdown files"):
+        runner.read_instruction(tmp_path / "flow.yaml", "review/")
+
+
+@pytest.mark.parametrize("reference", ["review", "review/"])
+def test_instruction_types_do_not_fall_back(tmp_path, reference):
+    if reference.endswith("/"):
+        (tmp_path / "review.md").write_text("File")
+    else:
+        (tmp_path / "review").mkdir()
+        (tmp_path / "review" / "rules.md").write_text("Directory")
+    runner = FilesystemRunnerPort(instruction_paths=lambda: (tmp_path,))
+    with pytest.raises(AgentPromptFileError, match="not found"):
+        runner.read_instruction(tmp_path / "flow.yaml", reference)

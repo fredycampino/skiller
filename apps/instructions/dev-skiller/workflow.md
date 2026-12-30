@@ -1,3 +1,8 @@
+---
+name: dev-skiller
+description: Follow the contribution workflow when cloning Skiller, preparing branches, or opening pull requests.
+---
+
 # Contributing Workflow
 
 Use this instruction when a contributor needs to clone the repository, prepare a
@@ -21,7 +26,7 @@ the repository workflow creates the version tag after the merge.
 ## Clone and configure remotes
 
 Replace `OWNER` and `REPO` with the canonical repository coordinates.
-OWNDER=fredycampino
+OWNER=fredycampino
 REPO=skiller
 
 ```bash
@@ -43,22 +48,31 @@ Implement the change, add or update focused tests, and run the same checks used
 by CI:
 
 ```bash
-python scripts/ci/validate_pr_branch.py \
-  --base-ref main \
-  --expected-base main \
-  --head-ref feature/SHORT-DESCRIPTION \
-  --head-prefix feature/
-
 python -m ruff check packages/skiller/src apps/tui/src packages/skiller/tests apps/tui/tests
 python -m pytest
 python -m build
 ```
 
-Commit the complete change once, then push the branch:
+Commit the intended changes once, or squash existing commits into one:
 
 ```bash
 git add -A
 git commit -m "feat: describe the change"
+```
+
+Validate the single commit against `origin/main` before publishing:
+
+```bash
+python scripts/ci/validate_pr_branch.py \
+  --base-ref main \
+  --expected-base main \
+  --head-ref feature/SHORT-DESCRIPTION \
+  --head-prefix feature/
+```
+
+Publish the branch only if validation passes:
+
+```bash
 git push -u origin feature/SHORT-DESCRIPTION
 ```
 
@@ -117,7 +131,22 @@ Prepare the release with these rules:
 - Leave `## Unreleased` empty or with its existing placeholder.
 - Change only `CHANGELOG.md` and `pyproject.toml`.
 
-Run the release-specific and general checks:
+Run the general checks:
+
+```bash
+python -m ruff check packages/skiller/src apps/tui/src packages/skiller/tests apps/tui/tests
+python -m pytest
+python -m build
+```
+
+Create one release commit or squash existing release commits into one:
+
+```bash
+git add CHANGELOG.md pyproject.toml
+git commit -m "release: VERSION"
+```
+
+Validate the single commit against `origin/main` before publishing:
 
 ```bash
 python scripts/ci/validate_pr_branch.py \
@@ -130,17 +159,11 @@ python scripts/ci/validate_release_pr.py \
   --base-ref main \
   --expected-base main \
   --head-ref release/VERSION
-
-python -m ruff check packages/skiller/src apps/tui/src packages/skiller/tests apps/tui/tests
-python -m pytest
-python -m build
 ```
 
-Create one release commit and push it:
+Publish the branch only if validation passes:
 
 ```bash
-git add CHANGELOG.md pyproject.toml
-git commit -m "release: VERSION"
 git push -u origin release/VERSION
 ```
 

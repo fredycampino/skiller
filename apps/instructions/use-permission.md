@@ -1,9 +1,15 @@
-## Agent configuration and tool permissions
+---
+name: use-permission
+description: Configure Skiller agent profiles and tool permissions. Use when selecting a profile, changing model settings, or troubleshooting shell and file access.
+---
 
-Never bypass permission checks. Read `<path-docs>/agent/agent-config.md` and
-`<path-docs>/agent/agent-config-tools.md` for the complete contracts.
+# Agent Configuration and Tool Permissions
 
-### Select the profile explicitly
+Never bypass permission checks. Grant only the access required for the task.
+For implementation details, see `packages/skiller/docs/agent/agent-config.md`
+and `packages/skiller/docs/agent/agent-config-tools.md` in the repository.
+
+## Select the profile explicitly
 
 For new or updated flows, declare `config.file` on the `agent` step:
 
@@ -29,7 +35,7 @@ omitted, the Runtime still uses `agent.json` beside the YAML if present, otherwi
 only the global file. This implicit local discovery is planned for deprecation;
 prefer explicit `config.file`. The global configuration remains supported.
 
-### Configuration paths and templates
+## Configuration paths and templates
 
 Relative paths inside `tools` always start at the directory containing the flow
 YAML, even when the profile is external or the tools come from global settings.
@@ -37,6 +43,7 @@ YAML, even when the profile is external or the tools come from global settings.
 Absolute paths and `~` are also supported.
 
 Supported path templates:
+
 - Shell: `{{flow.dir}}`, `{{runtime.cwd}}`, `{{runtime.python}}`, `{{runtime.venv}}`.
 - Files: `{{flow.dir}}`, `{{runtime.cwd}}`, `{{runtime.venv}}`.
 
@@ -44,7 +51,7 @@ Other templates are invalid in tool permission paths. The `$VAR` expansion of
 `config.file` does not apply to these permission fields. A template only names a
 location; it does not grant access automatically.
 
-### Shell permissions
+## Shell permissions
 
 - `tools.shell.allowed_paths`: permitted locations for `cwd` and command paths.
 - Neither the flow directory nor the Runtime working directory is automatically
@@ -62,7 +69,7 @@ start at its effective `cwd`. The order of `allowed_paths` never selects `cwd`.
 Use an explicit permitted absolute `cwd` when the Runtime working directory is
 not allowed. Do not assume that tool-call arguments expand configuration templates.
 
-### Files permissions
+## File permissions
 
 - `tools.files.read`: read access.
 - `tools.files.write`: write and edit access.
@@ -74,7 +81,7 @@ Relative `files.path` arguments in tool calls start at the Runtime working
 directory, not the flow or profile directory. Prefer concrete absolute paths
 when these locations differ.
 
-### Missing permissions and configuration writes
+## Missing permissions and configuration writes
 
 If no permitted alternative exists, ask the user to authorize a minimal change
 in the effective configuration. Identify the selected profile and the exact

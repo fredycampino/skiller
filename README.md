@@ -158,7 +158,7 @@ live in [`pyproject.toml`](pyproject.toml); the resolved dependency graph lives 
 
 ## Contributing
 
-See the [development instructions](apps/instructions/skiller-dev.md) for setup and checks, and the [Runtime architecture](packages/skiller/docs/architecture/architecture.md) for implementation boundaries.
+See the [development instructions](apps/instructions/dev-skiller/architecture.md) for setup and checks, and the [Runtime architecture](packages/skiller/docs/architecture/architecture.md) for implementation boundaries.
 
 ## License & disclaimer
 

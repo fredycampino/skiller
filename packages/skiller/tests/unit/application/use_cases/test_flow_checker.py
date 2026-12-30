@@ -128,7 +128,7 @@ def test_flow_checker_accepts_external_system_reference_without_environment() ->
 
 
 @pytest.mark.parametrize(
-    "instructions", [None, "response-style", [""], [1], ["${}"], ["{{env.INSTRUCTION_FILE}}"]]
+    "instructions", [None, "use-response-style", [""], [1], ["${}"], ["{{env.INSTRUCTION_FILE}}"]]
 )
 def test_flow_checker_rejects_invalid_instruction_references(instructions) -> None:
     port = _FakeFlowPort(
@@ -154,7 +154,9 @@ def test_flow_checker_accepts_instruction_paths_without_environment() -> None:
                     "agent": "a",
                     "system": "Review",
                     "task": "Review",
-                    "instructions": ["response-style", "rules.md", "${UNSET_DIR}/${UNSET_NAME}.md"],
+                    "instructions": [
+                        "use-response-style", "rules.md", "${UNSET_DIR}/${UNSET_NAME}.md"
+                    ],
                 }
             ],
         }

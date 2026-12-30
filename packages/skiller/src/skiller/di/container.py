@@ -183,7 +183,10 @@ from skiller.infrastructure.llm.default_llm_client_resolver import DefaultLLMCli
 from skiller.infrastructure.llm.openai.openai_api_key_datasource import (
     OpenAIApiKeyDatasource,
 )
-from skiller.infrastructure.skills.filesystem_runner_port import FilesystemRunnerPort
+from skiller.infrastructure.skills.filesystem_runner_port import (
+    FilesystemRunnerPort,
+    find_packaged_instruction_dir,
+)
 from skiller.infrastructure.tools.channels.default_channel_sender import DefaultChannelSender
 from skiller.infrastructure.tools.mcp.default_mcp import DefaultMCP
 from skiller.infrastructure.tools.process.default_tool_process import DefaultToolProcessRunner
@@ -231,12 +234,14 @@ def build_runtime_container(
     agent_steering_store = SqliteAgentSteeringStore(cfg.db_path)
     run_query = SqliteRunQueryPort(cfg.db_path)
     webhook_registry = SqliteWebhookRegistryPort(cfg.db_path)
-    filesystem_runner_port = FilesystemRunnerPort()
+    get_runtime_config_use_case = _build_get_runtime_config_use_case(cfg)
+    filesystem_runner_port = FilesystemRunnerPort(
+        instruction_paths=lambda: get_runtime_config_use_case.execute().instruction_paths,
+    )
     skill_runner: RunnerPort = filesystem_runner_port
     flow_port = FilesystemFlowPort(
         mapper=FlowYamlMapper(),
     )
-    get_runtime_config_use_case = _build_get_runtime_config_use_case(cfg)
     runtime_config_service = RuntimeConfigApplicationService(get_runtime_config_use_case)
     resolve_flow_use_case = ResolveFlowUseCase(
         home_path=Path.home(),
@@ -616,4 +621,5 @@ def _build_get_runtime_config_use_case(settings: Settings) -> GetRuntimeConfigUs
         environment_config_path=get_config_file_environment_value(),
         default_config_path=Path.home() / ".skiller" / "settings" / "config.json",
         runtime_cwd=runtime_cwd,
+        packaged_instruction_paths=(find_packaged_instruction_dir(),),
     )

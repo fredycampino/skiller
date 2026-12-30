@@ -227,3 +227,12 @@ def _datasource(
     return JsonSkillerConfigDatasource(
         mapper=SkillerConfigMapper(runtime_cwd=runtime_cwd),
     )
+
+
+def test_empty_search_paths_match_absent_search_paths(tmp_path: Path) -> None:
+    mapper = SkillerConfigMapper(runtime_cwd=tmp_path)
+    absent = mapper.from_json({}, base_path=tmp_path)
+    empty = mapper.from_json(
+        {"flow_paths": [], "instruction_paths": []}, base_path=tmp_path
+    )
+    assert empty == absent

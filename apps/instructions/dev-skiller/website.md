@@ -1,3 +1,8 @@
+---
+name: dev-skiller
+description: Build and validate the Skiller website when updating its pages or documentation.
+---
+
 # Skiller Website
 
 The website lives in `website/` and uses Astro and Starlight. Run website npm commands from that directory. Documentation pages live in `website/src/content/docs/docs/`; documentation screenshots live in `website/public/images/docs/`.
@@ -16,7 +21,16 @@ cd website
 npm run dev -- --host 127.0.0.1
 ```
 
-Run `npm install` first if dependencies are missing. Astro normally serves at `http://127.0.0.1:4321/`; check its output for the actual port. Verify the server responds before reporting it as running. Use Ctrl+C to stop a foreground server.
+Load `nvm.sh` before invoking `nvm`: it is a shell function, not an executable. In non-interactive tool calls, load nvm, select Node, and run npm in the same shell; the selected version does not persist across separate calls. Do not conclude that nvm or Node 22 is unavailable from `nvm: command not found` or the default `node --version` alone.
+
+Run `npm install` first if dependencies are missing. Astro normally serves at `http://127.0.0.1:4321/`; check its output for the actual port. Use Ctrl+C to stop a foreground server.
+
+### Verify the served changes
+
+- If Astro reports an existing server, do not assume it serves the current files.
+- Fetch the modified page and check for specific newly added text or markup. HTTP 200 alone does not prove that changes are visible.
+- If the existing server serves stale content, restart the website server with `npm run dev -- --host 127.0.0.1 --force`, using Node 22 as above. Do not stop unrelated processes.
+- Fetch the page again and confirm the updated content before reporting success or asking the user to refresh. Report the actual URL.
 
 Getting started begins at `http://127.0.0.1:4321/docs/getting-started/installation/`.
 

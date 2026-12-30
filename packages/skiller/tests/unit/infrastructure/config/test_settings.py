@@ -145,7 +145,9 @@ def test_default_database_is_shared_between_working_directories(monkeypatch, tmp
     assert settings_module.get_settings().db_path == settings.db_path
     config_path = tmp_path / "home/.skiller/settings/config.json"
     assert json.loads(config_path.read_text()) == {
-        "runtime": {"db_path": "~/.skiller/runtime/global.db"}
+        "runtime": {"db_path": "~/.skiller/runtime/global.db"},
+        "flow_paths": [],
+        "instruction_paths": [],
     }
 
 
@@ -162,6 +164,7 @@ def test_default_database_preserves_other_global_options(monkeypatch, tmp_path):
     config = json.loads(config_path.read_text())
     assert config["runtime"] == {"log_level": "DEBUG", "db_path": "~/.skiller/runtime/global.db"}
     assert config["flow_paths"] == ["/flows"]
+    assert "instruction_paths" not in config
 
 
 @pytest.mark.parametrize("development_file", [False, True])

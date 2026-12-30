@@ -16,4 +16,5 @@ class RuntimeConfigOutputMapper:
                 "port": config.webhooks.port,
             },
             "flow_paths": [str(path) for path in config.flow_paths],
+            "instruction_paths": [str(path) for path in config.instruction_paths],
         }

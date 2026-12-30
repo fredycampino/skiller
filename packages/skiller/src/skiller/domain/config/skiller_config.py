@@ -20,3 +20,4 @@ class SkillerConfig:
     runtime: RuntimeConfig
     webhooks: WebhooksConfig
     flow_paths: tuple[Path, ...]
+    instruction_paths: tuple[Path, ...] = ()

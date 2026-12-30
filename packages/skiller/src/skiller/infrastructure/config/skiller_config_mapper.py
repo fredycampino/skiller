@@ -25,19 +25,8 @@ class SkillerConfigMapper:
         except ValidationError as exc:
             raise ValueError(f"Invalid Skiller config: {exc}") from exc
 
-        flow_paths: list[Path] = []
-        for path_value in config.flow_paths:
-            resolved_value = path_value.replace(
-                "{{runtime.cwd}}",
-                str(self.runtime_cwd.resolve(strict=False)),
-            )
-            if "{{" in resolved_value or "}}" in resolved_value:
-                raise ValueError(f"Unsupported flow path template: {path_value}")
-
-            flow_path = Path(resolved_value).expanduser()
-            if not flow_path.is_absolute():
-                flow_path = base_path / flow_path
-            flow_paths.append(flow_path.resolve())
+        flow_paths = self._resolve_paths(config.flow_paths, base_path=base_path)
+        instruction_paths = self._resolve_paths(config.instruction_paths, base_path=base_path)
 
         return SkillerConfig(
             version=config.version,
@@ -49,5 +38,20 @@ class SkillerConfigMapper:
                 host=config.webhooks.host,
                 port=config.webhooks.port,
             ),
-            flow_paths=tuple(flow_paths),
+            flow_paths=flow_paths,
+            instruction_paths=instruction_paths,
         )
+
+    def _resolve_paths(self, paths: tuple[str, ...], *, base_path: Path) -> tuple[Path, ...]:
+        resolved_paths: list[Path] = []
+        for path_value in paths:
+            resolved_value = path_value.replace(
+                "{{runtime.cwd}}", str(self.runtime_cwd.resolve(strict=False))
+            )
+            if "{{" in resolved_value or "}}" in resolved_value:
+                raise ValueError(f"Unsupported flow path template: {path_value}")
+            path = Path(resolved_value).expanduser()
+            if not path.is_absolute():
+                path = base_path / path
+            resolved_paths.append(path.resolve())
+        return tuple(resolved_paths)

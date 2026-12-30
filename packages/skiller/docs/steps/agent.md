@@ -39,8 +39,8 @@ System prompt with reusable instructions:
   system: |
     Follow the CI workflow for this step.
   instructions:
-    - "solve-task-style"
-    - "response-style"
+    - "use-iterative-tasks"
+    - "use-response-style"
     - "./repo-rules.md"
   task: '{{output_value("ask_user").payload.text}}'
   tools:
@@ -66,7 +66,7 @@ System prompt from a file:
   - string block: inline step-specific system prompt
   - `{file: "./system.md"}`: loads the prompt from a UTF-8 file using the same path expansion as `config.file`
 - `instructions` (optional): ordered reusable instruction sources appended after `system`.
-  - `"solve-task-style"`: packaged instruction shipped with Skiller
+  - `"use-iterative-tasks"`: packaged instruction shipped with Skiller
   - any non-slug string: a UTF-8 file reference with the same path expansion as
     `config.file` and `system.file`, for example `rules.md`, `../shared/rules.md`,
     `/etc/skiller/rules.md`, or `${INSTRUCTIONS_DIR}/${PROFILE_NAME}.md`

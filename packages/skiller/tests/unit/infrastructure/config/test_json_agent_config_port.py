@@ -358,3 +358,65 @@ def test_json_agent_config_rejects_invalid_loop_and_event_output(tmp_path: Path,
 
     assert validation.ok is False
     assert validation.error == AgentConfigValidationErrorCode.INVALID_SCHEMA
+
+
+@pytest.mark.parametrize("reference", [
+    "./logs/request.json", "{{flow.dir}}/logs/request.json",
+    "{{runtime.cwd}}/logs/request.json", "${LOG_ROOT}/request.json",
+    "$LOG_ROOT/request.json", "~/logs/request.json",
+])
+def test_debug_log_path_resolution(tmp_path, monkeypatch, reference):
+    flow = tmp_path / "flow"
+    flow.mkdir()
+    monkeypatch.chdir(flow)
+    monkeypatch.setenv("HOME", str(flow))
+    monkeypatch.setenv("LOG_ROOT", str(flow / "logs"))
+    payload = _payload()
+    payload["debug"] = {"log_request": True, "log_request_file": reference}
+    config = AgentConfigMapper().from_json(payload, tools_base_path=flow)
+    assert config.debug.log_request_file == str(flow / "logs/request.json")
+
+
+@pytest.mark.parametrize("reference", ["$MISSING_LOG_ROOT/x", "{{unknown}}/x", "bad\x00path"])
+@pytest.mark.parametrize("enabled", [False, True])
+def test_invalid_debug_path_validation(tmp_path, monkeypatch, reference, enabled):
+    monkeypatch.delenv("MISSING_LOG_ROOT", raising=False)
+    payload = _payload()
+    payload["debug"] = {"log_request": enabled, "log_request_file": reference}
+    path = tmp_path / "agent.json"
+    _write(path, payload)
+    validation = _config_port(path).validate_config(flow_dir=tmp_path)
+    assert validation.ok == (not enabled)
+    if enabled:
+        assert validation.error == AgentConfigValidationErrorCode.INVALID_SCHEMA
+        assert "debug.log_request_file" in validation.message
+
+
+@pytest.mark.parametrize("reference,uses_cwd", [
+    ("./request.json", False), ("{{flow.dir}}/request.json", False),
+    ("{{runtime.cwd}}/request.json", True),
+])
+def test_debug_distinguishes_flow_from_working_directory(
+    tmp_path, monkeypatch, reference, uses_cwd
+):
+    flow = tmp_path / "flow"
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    payload = _payload()
+    payload["debug"] = {"log_request": True, "log_request_file": reference}
+    config = AgentConfigMapper().from_json(payload, tools_base_path=flow)
+    assert config.debug.log_request_file == str((cwd if uses_cwd else flow) / "request.json")
+
+
+def test_empty_debug_variable_invalidates_profile(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOG_ROOT", "")
+    payload = _payload()
+    payload["debug"] = {"log_request": True, "log_request_file": "${LOG_ROOT}/x"}
+    path = tmp_path / "agent.json"
+    _write(path, payload)
+    validation = _config_port(path).validate_config(flow_dir=tmp_path)
+    assert not validation.ok
+    assert "debug.log_request_file" in validation.message
+    monkeypatch.setenv("LOG_ROOT", str(tmp_path))
+    assert _config_port(path).validate_config(flow_dir=tmp_path).ok

@@ -1,8 +1,11 @@
-# CLI Quick Guide
+---
+name: use-skiller
+description: Use the Skiller CLI to start, inspect, resume, and manage flows and agent runs.
+---
 
-This guide shows common `skiller` CLI workflows. Command contracts live in the
-dedicated command documents, and command status is listed in
-`<path-docs>/cli/catalogue.md`.
+# Skiller CLI Quick Guide
+
+Replace placeholders such as `<run_id>` with actual values. For command details, see `packages/skiller/docs/cli/catalogue.md` in the repository.
 
 ## Start a Run
 
@@ -10,37 +13,32 @@ Open STUI and start a packaged, local, or configured flow:
 
 ```bash
 skiller @flows
-skiller @pr --arg owner=my-org --arg repo=my-repo --arg head=feature/demo --arg base=main
+skiller @pr --arg owner=my-org --arg repo=my-repo --arg head=feature/demo --arg base=main \
+  --arg title="Add a sample flow" --arg body="Add a flow that demonstrates user input."
 ```
 
 On first use, when the runtime database does not exist, STUI ignores the initial reference and runs the existing `auth → info → flows` onboarding sequence.
 
-Start without waiting for the run to finish or reach a wait state:
-
-```bash
-skiller run ./my-flow.yaml --detach
-```
-Start a run without blocking:
-
-```bash
-skiller run ~/flows/my-flow.yaml --detach
-skiller run ./my-flow.yaml --detach
-```
-
-Use a packaged, local, or configured flow reference:
+By default, `skiller run` waits until the run pauses or finishes. Use a flow name or a YAML file:
 
 ```bash
 skiller run @flows
 skiller run @reportes/diario
+skiller run ./my-flow.yaml
+```
+
+Use `--detach` to return as soon as the worker starts:
+
+```bash
+skiller run ./my-flow.yaml --detach
 ```
 
 Pass root inputs with repeated arguments:
 
 ```bash
-skiller run @pr --arg owner=my-org --arg repo=my-repo --arg head=feature/demo --arg base=main
+skiller run @pr --arg owner=my-org --arg repo=my-repo --arg head=feature/demo --arg base=main \
+  --arg title="Add a sample flow" --arg body="Add a flow that demonstrates user input."
 ```
-
-Command contract: `<path-docs>/cli/commands/run.md`.
 
 ## Inspect a Run
 
@@ -67,18 +65,11 @@ skiller logs <run_id>
 Use `status` for the current snapshot and `logs` when you need event payloads,
 ordering, or failure details.
 
-Command contracts:
-- `<path-docs>/cli/commands/status.md`
-- `<path-docs>/cli/commands/runs.md`
-- `<path-docs>/cli/commands/logs.md`
-
-
 Show the effective runtime configuration:
 
 ```bash
 skiller config
 ```
-
 
 ## Continue a Waiting Run
 
@@ -88,10 +79,9 @@ For a run blocked on human input:
 skiller input receive <run_id> --text "database timeout"
 ```
 
-To remain attached until the resumed run reaches another wait or finishes:
+To wait for the next pause or completion, use the `sequence_after` value returned by `input receive`. Do not send the input again.
 
 ```bash
-skiller input receive <run_id> --text "database timeout"
 skiller input wait <run_id> --after <sequence_after>
 ```
 
@@ -109,11 +99,6 @@ skiller channel receive alerts build-42 --json '{"text": "done"}'
 
 `channel` is experimental. Use `input` and `webhook` for stable public flows.
 
-Command contracts:
-- `<path-docs>/cli/commands/input.md`
-- `<path-docs>/cli/commands/webhook.md`
-- `<path-docs>/cli/commands/channel-exp.md`
-
 ## Resume Explicitly
 
 Most ingress commands dispatch worker resume when they match a waiting run. Use
@@ -122,8 +107,6 @@ Most ingress commands dispatch worker resume when they match a waiting run. Use
 ```bash
 skiller resume <run_id>
 ```
-
-Command contract: `<path-docs>/cli/commands/resume.md`.
 
 ## Agent Operations
 
@@ -139,8 +122,6 @@ Inspect context-window statistics:
 skiller agent stats <run_id> --agent <agent_id>
 ```
 
-Command contract: `<path-docs>/cli/commands/agent.md`.
-
 ## Server Operations
 
 Manage the local webhook server process:
@@ -151,10 +132,6 @@ skiller server status
 skiller server stop
 ```
 
-Command contracts:
-- `<path-docs>/cli/commands/server.md`
-- `<path-docs>/cli/tool-server.md`
-
 ## Cleanup
 
 Delete a run and database rows tied to it:
@@ -162,5 +139,3 @@ Delete a run and database rows tied to it:
 ```bash
 skiller delete <run_id>
 ```
-
-Command contract: `<path-docs>/cli/commands/delete.md`.

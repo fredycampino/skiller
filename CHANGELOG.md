@@ -4,6 +4,16 @@ All notable changes to this project should be summarized here before a version i
 
 ## Unreleased
 
+## 0.1.0-beta.62 - 2026-12-30
+
+### Added
+- Authorize Codex over SSH or on a machine without a browser using a device code. Stui shows the URL and code in both the dialog and the transcript. Dismissing the dialog does not stop authorization.
+- Expand `$VAR` and `${VAR}` in configured search paths. Skiller skips paths that reference missing or blank variables.
+- Bundle `use-memory` instructions for maintaining project-specific memory across sessions.
+
+### Changed
+- Use `gpt-6-luna` by default when verifying Codex credentials.
+
 ## 0.1.0-beta.61 - 2026-12-30
 
 ### Changed

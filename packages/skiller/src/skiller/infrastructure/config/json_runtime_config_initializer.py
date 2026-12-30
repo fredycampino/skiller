@@ -43,8 +43,8 @@ def _ensure_database_config() -> None:
 
     runtime["db_path"] = "~/.skiller/runtime/global.db"
     if not config_exists:
-        config["flow_paths"] = []
-        config["instruction_paths"] = []
+        config["flow_paths"] = ["$SKILLER_FLOWS"]
+        config["instruction_paths"] = ["$SKILLER_INSTRUCTIONS"]
     _write_atomic(config_path, json.dumps(config, indent=2) + "\n", replace=config_exists)
 
 

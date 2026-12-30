@@ -43,28 +43,32 @@ The first match wins. With `instruction_paths: []`, only the packaged directory 
 
 For example, `code-review` can load `~/team/instructions/code-review.md`; `code-review/` can load the Markdown files in `~/team/instructions/code-review/`.
 
+## Instruction catalog
+
+These instructions are bundled with Skiller. Add their names to the agent's `instructions` list.
+
+| Name | Purpose |
+| --- | --- |
+| `use-iterative-tasks` | Solve tasks iteratively with the user: plan, approval, execution, and verification. |
+| `use-response-style` | Keep responses concise and easy to scan. |
+| `use-python-style` | Apply reusable Python coding conventions. |
+| `use-memory` | Maintain persistent project memory in `.skiller/MEMORY.md`. |
+| `use-skiller` | Start, inspect, and manage flows with the CLI. |
+| `use-flows` | Create and configure workflow YAML. |
+| `use-instructions` | Create, reference, and load agent instructions. |
+| `use-permission` | Configure tool permissions. |
+| `use-ddgs` | Use DDGS for search and document retrieval. |
+| `use-lms` | Manage LM Studio models and inference services with its CLI. |
+| `guide-first-agent` | Guide the creation of a first custom agent. |
+| `dev-skiller/` | Load Skiller architecture, website, and contribution guidance together. |
+
+See [Custom instructions](/docs/configuration/custom-instructions/) to create and add your own.
+
 ## Explicit files and variables
 
 Explicit file references bypass the search paths. They accept absolute paths, `~/`, and Runtime environment variables such as `${RULES_DIR}/review.md`. Relative results resolve from the flow directory.
 
 Export variables before starting Skiller. They must exist and be non-empty. References and file contents are not workflow-template rendered.
-
-## Create an instruction
-
-```markdown
----
-name: code-review
-description: Review changes for errors and risks. Use when reviewing code.
----
-
-# Code Review
-
-Report actionable findings ordered by severity.
-```
-
-Use lowercase names with numbers and hyphens. Match the file stem for a standalone file or the directory name for a multi-file instruction. Each file in a directory shares that name and has its own description. Metadata are a convention, not Runtime validation.
-
-Use `[code-review]` to refer to another instruction in the text. This does not load it automatically: whoever configures the agent must include all required instructions.
 
 ## Loading errors
 

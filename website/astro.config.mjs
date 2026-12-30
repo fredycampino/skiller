@@ -78,6 +78,7 @@ export default defineConfig({
           items: [
             { label: 'System', slug: 'docs/configuration/system' },
             { label: 'Instructions', slug: 'docs/configuration/instructions' },
+            { label: 'Custom instructions', slug: 'docs/configuration/custom-instructions' },
           ],
         },
         {

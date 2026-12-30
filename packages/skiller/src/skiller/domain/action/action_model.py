@@ -4,6 +4,7 @@ from typing import Any, ClassVar, TypeAlias
 
 
 class ActionType(StrEnum):
+    SHOW_URL = "show_url"
     OPEN_URL = "open_url"
     RUN = "run"
     POST = "post"
@@ -27,10 +28,23 @@ class ActionBase:
 
 
 @dataclass(frozen=True, kw_only=True)
-class OpenUrlAction(ActionBase):
-    type = ActionType.OPEN_URL
+class UrlAction(ActionBase):
     url: str
     message: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class OpenUrlAction(UrlAction):
+    type = ActionType.OPEN_URL
+
+
+@dataclass(frozen=True, kw_only=True)
+class ShowUrlAction(UrlAction):
+    type = ActionType.SHOW_URL
+
+    def __post_init__(self) -> None:
+        if self.auto:
+            raise ValueError("show_url cannot be automatic")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -47,11 +61,11 @@ class PostAction(ActionBase):
     params: str | None = None
 
 
-Action: TypeAlias = OpenUrlAction | RunAction | PostAction
+Action: TypeAlias = ShowUrlAction | OpenUrlAction | RunAction | PostAction
 
 
 def action_to_public_dict(action: Action) -> dict[str, Any]:
-    if isinstance(action, OpenUrlAction):
+    if isinstance(action, UrlAction):
         payload = {
             "uid": action.uid,
             "type": action.type.value,
@@ -91,14 +105,15 @@ def action_from_dict(value: dict[str, Any]) -> Action:
     if not isinstance(raw_auto, bool):
         raise ValueError("action auto must be boolean")
 
-    if kind == ActionType.OPEN_URL:
+    if kind in (ActionType.OPEN_URL, ActionType.SHOW_URL):
         raw_message = value.get("message")
         if raw_message is not None and not isinstance(raw_message, str):
-            raise ValueError("open_url action message must be string")
+            raise ValueError(f"{kind.value} action message must be string")
         raw_url = value.get("url")
         if not isinstance(raw_url, str) or not raw_url.strip():
-            raise ValueError("open_url action url must be non-empty string")
-        return OpenUrlAction(
+            raise ValueError(f"{kind.value} action url must be non-empty string")
+        url_class = ShowUrlAction if kind == ActionType.SHOW_URL else OpenUrlAction
+        return url_class(
             uid=uid,
             label=raw_label.strip(),
             message=raw_message,

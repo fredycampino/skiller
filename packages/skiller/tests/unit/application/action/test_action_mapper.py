@@ -112,3 +112,21 @@ def test_action_mapper_rejects_unsupported_notify_action_type() -> None:
             },
             default_message="Run follow-up",
         )
+
+
+def test_show_url_round_trip_requires_user_gesture() -> None:
+    from skiller.domain.action.action_model import (
+        ShowUrlAction,
+        action_from_dict,
+        action_to_public_dict,
+    )
+
+    mapper = ActionMapper(_FakeActionUidFactory("first", "second"))
+    value = {"type": "show_url", "label": "Done", "url": "https://example.com"}
+    action = mapper.to_notify_action(step_id="copy", value=value, default_message="link")
+    assert isinstance(action, ShowUrlAction)
+    assert action_from_dict(action_to_public_dict(action)) == action
+    with pytest.raises(ValueError, match="cannot be automatic"):
+        mapper.to_notify_action(
+            step_id="copy", value={**value, "auto": True}, default_message="link"
+        )

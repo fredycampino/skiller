@@ -8,6 +8,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -15,6 +16,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import webbrowser
 from pathlib import Path
 from typing import Any
 
@@ -22,11 +24,13 @@ CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"
 AUTHORIZE_URL = "https://auth.openai.com/oauth/authorize"
 TOKEN_URL = "https://auth.openai.com/oauth/token"
 REDIRECT_URI = "http://localhost:1455/auth/callback"
+DEVICE_API = "https://auth.openai.com/api/accounts/deviceauth"
+DEVICE_REDIRECT = "https://auth.openai.com/deviceauth/callback"
 CALLBACK_HOST = "localhost"
 CALLBACK_PORT = 1455
 SCOPE = "openid profile email offline_access"
 CODEX_RESPONSES_URL = "https://chatgpt.com/backend-api/codex/responses"
-DEFAULT_MODEL = "gpt-5.6-luna"
+DEFAULT_MODEL = "gpt-6-luna"
 DEFAULT_TIMEOUT_SECONDS = 15 * 60
 USER_AGENT = "skiller-openai-auth/0.1"
 CODEX_USER_AGENT = "pi (skiller)"
@@ -57,6 +61,9 @@ def main() -> int:
 
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("credentials-file", help="Print the resolved credentials file path.")
+    subparsers.add_parser("check-browser-availability", help="Check for a local browser.")
+    subparsers.add_parser("request-device-code")
+    subparsers.add_parser("wait-device-authorization")
     subparsers.add_parser("prepare", help="Prepare authorization and print the URL.")
     subparsers.add_parser("cleanup-authorization", help="Remove temporary authorization files.")
     subparsers.add_parser(
@@ -93,6 +100,12 @@ def main() -> int:
         credentials_file = Path(args.credentials_file).expanduser()
         if args.command == "credentials-file":
             print(credentials_file)
+        elif args.command == "check-browser-availability":
+            print("available" if browser_available() else "unavailable", end="")
+        elif args.command == "request-device-code":
+            request_device_code(credentials_file)
+        elif args.command == "wait-device-authorization":
+            wait_device_authorization(credentials_file)
         elif args.command == "prepare":
             prepare_authorization(credentials_file=credentials_file)
         elif args.command == "cleanup-authorization":
@@ -124,6 +137,72 @@ def main() -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0
+
+
+def browser_available() -> bool:
+    if os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY"):
+        return False
+    if sys.platform == "linux" and not (
+        os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    ):
+        return False
+    try:
+        webbrowser.get()
+    except webbrowser.Error:
+        return False
+    return True
+
+
+def request_device_code(credentials_file: Path) -> None:
+    request = build_json_request(f"{DEVICE_API}/usercode", {"client_id": CLIENT_ID}, headers={})
+    try:
+        response = read_http_json(request)
+    except HttpStatusError as exc:
+        raise AuthError(f"Device code request failed: HTTP {exc.status_code}") from exc
+    code = required_str(response, "user_code" if "user_code" in response else "usercode")
+    if not re.fullmatch(r"[A-Za-z0-9-]{4,32}", code):
+        raise AuthError("Invalid device user code")
+    pending = {
+        "device_auth_id": required_str(response, "device_auth_id"),
+        "user_code": code,
+        "interval": max(1, optional_int(response, "interval") or 5),
+        "expires_at": int(time.time()) + DEFAULT_TIMEOUT_SECONDS,
+    }
+    write_json(pending_file(credentials_file), pending)
+    print(code, end="")
+
+
+def wait_device_authorization(credentials_file: Path) -> None:
+    path = pending_file(credentials_file)
+    pending = read_pending(credentials_file)
+    device_id = required_str(pending, "device_auth_id")
+    path.unlink()
+    request = build_json_request(
+        f"{DEVICE_API}/token",
+        {"device_auth_id": device_id, "user_code": required_str(pending, "user_code")},
+        headers={},
+    )
+    while time.time() < pending["expires_at"]:
+        try:
+            result = read_http_json(request)
+        except HttpStatusError as exc:
+            if exc.status_code not in (403, 404):
+                raise AuthError(f"Device authorization failed: HTTP {exc.status_code}") from exc
+            remaining = max(0, pending["expires_at"] - time.time())
+            time.sleep(min(pending["interval"], remaining))
+            continue
+        tokens = exchange_authorization_code(
+            code=required_str(result, "authorization_code"),
+            verifier=required_str(result, "code_verifier"),
+            redirect_uri=DEVICE_REDIRECT,
+        )
+        save_credentials(
+            credentials_file=credentials_file,
+            token_response=tokens,
+            redirect_uri=DEVICE_REDIRECT,
+        )
+        return
+    raise AuthError("Device authorization expired. Restart Codex setup.")
 
 
 def prepare_authorization(*, credentials_file: Path) -> None:
@@ -299,7 +378,7 @@ def exchange_token(*, credentials_file: Path) -> None:
     save_credentials(
         credentials_file=credentials_file,
         token_response=token_response,
-        pending_payload=pending_payload,
+        state=required_str(pending_payload, "state"),
     )
     cleanup_authorization_files(credentials_file)
     print("OpenAI Codex credentials saved.")
@@ -376,7 +455,9 @@ def build_authorization_url(*, state: str, challenge: str) -> str:
     return f"{AUTHORIZE_URL}?{urllib.parse.urlencode(params)}"
 
 
-def exchange_authorization_code(*, code: str, verifier: str) -> dict[str, Any]:
+def exchange_authorization_code(
+    *, code: str, verifier: str, redirect_uri: str = REDIRECT_URI
+) -> dict[str, Any]:
     return post_form(
         TOKEN_URL,
         {
@@ -384,7 +465,7 @@ def exchange_authorization_code(*, code: str, verifier: str) -> dict[str, Any]:
             "client_id": CLIENT_ID,
             "code": code,
             "code_verifier": verifier,
-            "redirect_uri": REDIRECT_URI,
+            "redirect_uri": redirect_uri,
         },
     )
 
@@ -393,7 +474,8 @@ def save_credentials(
     *,
     credentials_file: Path,
     token_response: dict[str, Any],
-    pending_payload: dict[str, Any],
+    state: str | None = None,
+    redirect_uri: str = REDIRECT_URI,
 ) -> None:
     access_token = required_str(token_response, "access_token")
     required_str(token_response, "refresh_token")
@@ -407,14 +489,13 @@ def save_credentials(
             "auth_mode": "chatgpt",
             "account_id": account_id,
             "client_id": CLIENT_ID,
-            "redirect_uri": REDIRECT_URI,
+            "redirect_uri": redirect_uri,
             "created_at": int(time.time()),
             "source": "skiller-openai-auth",
-            "state_hash": hashlib.sha256(
-                required_str(pending_payload, "state").encode("utf-8")
-            ).hexdigest(),
         }
     )
+    if state is not None:
+        payload["state_hash"] = hashlib.sha256(state.encode()).hexdigest()
     expires_in = optional_int(token_response, "expires_in")
     if expires_in is not None:
         payload["expires_at"] = int(time.time()) + expires_in
@@ -504,7 +585,7 @@ def post_form(url: str, payload: dict[str, str]) -> dict[str, Any]:
     try:
         return read_http_json(request)
     except HttpStatusError as exc:
-        raise AuthError(f"HTTP {exc.status_code}: {exc.body}") from exc
+        raise AuthError(f"Token exchange failed: HTTP {exc.status_code}") from exc
 
 
 def read_http_json(request: urllib.request.Request) -> dict[str, Any]:

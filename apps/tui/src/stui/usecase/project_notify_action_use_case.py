@@ -7,6 +7,7 @@ from stui.viewmodel.console_screen_state import (
     ConsoleScreenState,
     NotifyActionDoneItem,
     NotifyActionState,
+    RunFinishedItem,
     StepNotifyActionItem,
     TranscriptItem,
 )
@@ -38,10 +39,24 @@ class ProjectNotifyActionUseCase:
             state.set_notify_action()
             return ProjectNotifyActionResult(state=state)
 
+        message = action.action.message or ""
+        highlight = ""
+        if action.action.type == "show_url":
+            if any(
+                isinstance(item, RunFinishedItem) and item.run_id == action.run_id
+                for item in state.transcript.items
+            ):
+                state.set_notify_action()
+                return ProjectNotifyActionResult(state=state)
+            body, _, last = message.rstrip().rpartition("\n")
+            if last.startswith("`") and last.endswith("`") and len(last) > 2:
+                message = body.rstrip()
+                highlight = last[1:-1]
         state.set_notify_action(
             NotifyActionState(
                 run_id=action.run_id,
-                message=action.action.message or "",
+                message=message,
+                highlight=highlight,
                 action=action.action,
             )
         )

@@ -41,6 +41,7 @@ class ActionOpenUrlView(Vertical):
 
     def compose(self) -> ComposeResult:
         yield Static("", id="notify-action-message")
+        yield Static("", id="notify-action-highlight")
         yield Horizontal(
             Button(
                 self._strings.notify_action_done_label,
@@ -97,6 +98,10 @@ class ActionOpenUrlView(Vertical):
         if snapshot == self._rendered_snapshot:
             return
         message = self.query_one("#notify-action-message", Static)
+        highlight = self.query_one("#notify-action-highlight", Static)
+        code = self._state.highlight if self._state else ""
+        highlight.display = bool(code)
+        highlight.update(Text(code, style="bold #00E5FF", justify="center"))
         done = self.query_one("#notify-action-done", Button)
         open_link = self.query_one("#notify-action-open-link", Button)
         if self._state is None:
@@ -110,10 +115,14 @@ class ActionOpenUrlView(Vertical):
             self._rendered_snapshot = snapshot
             return
         message.update(Text(self._state.message, style=self._theme.color_text_primary))
-        done.label = self._strings.notify_action_done_label
+        done.label = (
+            self._state.action.label
+            if self._state.show_url
+            else self._strings.notify_action_done_label
+        )
         done.display = True
         open_link.label = self._state.action.label
         open_link.set_class(self._opened, "opened")
         open_link.disabled = not self._state.action.url
-        open_link.display = True
+        open_link.display = not self._state.show_url
         self._rendered_snapshot = snapshot

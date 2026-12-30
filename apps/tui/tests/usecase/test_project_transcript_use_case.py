@@ -70,8 +70,7 @@ def test_project_transcript_use_case_hides_notify_action_items() -> None:
     assert visible_items == [user_input]
 
 
-def test_project_transcript_use_case_hides_resume_and_conditionals_in_chat_mode(
-) -> None:
+def test_project_transcript_use_case_hides_resume_and_conditionals_in_chat_mode() -> None:
     state = ConsoleScreenState(session_key="main")
     state.transcript.mode = TranscriptMode.CHAT
     state.transcript.items.extend(
@@ -118,3 +117,24 @@ def test_project_transcript_use_case_hides_resume_and_conditionals_in_chat_mode(
         ),
         RunStepItem(run_id="run-1", step_type="agent", step_id="support_agent"),
     ]
+
+
+@pytest.mark.parametrize("mode", [TranscriptMode.CHAT, TranscriptMode.FLOW])
+def test_show_url_instructions_remain_after_done(mode):
+    state = ConsoleScreenState()
+    state.transcript.mode = mode
+    url = "https://example.com/device"
+    message = f"Copy and open this URL on any device:\n\n{url}\n\nUse the code:\n\n`TEST-ONLY`"
+    action = ActionOpenUrlItem(uid="copy", type="show_url", label="Done", url=url)
+    state.transcript.items.extend(
+        [
+            StepNotifyActionItem(
+                run_id="r", step_type="notify", step_id="link", message=message, action=action
+            ),
+            NotifyActionDoneItem(run_id="r", action_uid="copy", type="show_url", status="done"),
+        ]
+    )
+    visible = ProjectTranscriptUseCase().execute(state=state)
+    assert len(visible) == 1
+    assert isinstance(visible[0], StepNotifyOutputItem)
+    assert visible[0].message == message

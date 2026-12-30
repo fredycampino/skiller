@@ -339,7 +339,10 @@ class ConsoleScreen(App[str]):
             event.stop()
             return True
         if self._focused_notify_action_done() and event.key == "right":
-            self.query_one("#notify-action-open-link", Button).focus()
+            if self.state.notify_action.show_url:
+                self._prompt_view().focus_prompt()
+            else:
+                self.query_one("#notify-action-open-link", Button).focus()
             event.stop()
             return True
         if self._focused_notify_action_done() and event.key == "left":
@@ -360,6 +363,8 @@ class ConsoleScreen(App[str]):
         if self.state.notify_action is None:
             return
         notify_action = self.state.notify_action
+        if notify_action.show_url:
+            return
         self.viewmodel.open_notify_action_link(
             run_id=notify_action.run_id,
             action_uid=notify_action.action.uid,
@@ -463,6 +468,9 @@ class ConsoleScreen(App[str]):
         self._auth_table().set_state(new_state.auth_table)
         self._prompt_view().set_state(new_state.prompt)
         self._status_view().set_state(new_state.view_status)
+        self.query_one("#right-status-column").set_class(
+            new_state.notify_action is not None and new_state.notify_action.show_url, "show-url"
+        )
         self._notify_action_view().set_state(new_state.notify_action)
         self._agent_context_stats_view().set_state(new_state.agent_context_stats)
         self._autocomplete_view().set_state(

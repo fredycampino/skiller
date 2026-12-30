@@ -1,5 +1,11 @@
 from skiller.application.action.action_uid_factory import ActionUidFactory
-from skiller.domain.action.action_model import Action, ActionType, OpenUrlAction, RunAction
+from skiller.domain.action.action_model import (
+    Action,
+    ActionType,
+    OpenUrlAction,
+    RunAction,
+    ShowUrlAction,
+)
 
 
 class ActionMapper:
@@ -27,11 +33,12 @@ class ActionMapper:
         except ValueError as exc:
             raise ValueError(
                 f"Notify step '{step_id}' action type must be "
-                f"'{ActionType.OPEN_URL.value}' or '{ActionType.RUN.value}'"
+                f"'{ActionType.OPEN_URL.value}' or '{ActionType.RUN.value}' or 'show_url'"
             ) from exc
 
-        if action_type == ActionType.OPEN_URL:
-            return self.to_open_url_action(
+        if action_type in (ActionType.OPEN_URL, ActionType.SHOW_URL):
+            return self.to_url_action(
+                action_type=action_type,
                 step_id=step_id,
                 value=value,
                 default_message=default_message,
@@ -39,13 +46,14 @@ class ActionMapper:
 
         return self.to_run_action(step_id=step_id, value=value)
 
-    def to_open_url_action(
+    def to_url_action(
         self,
         *,
+        action_type: ActionType,
         step_id: str,
         value: dict[object, object],
         default_message: str,
-    ) -> OpenUrlAction:
+    ) -> OpenUrlAction | ShowUrlAction:
         raw_label = value.get("label")
         if not isinstance(raw_label, str):
             raise ValueError(f"Notify step '{step_id}' action label must be string")
@@ -71,7 +79,8 @@ class ActionMapper:
         if not isinstance(raw_auto, bool):
             raise ValueError(f"Notify step '{step_id}' action auto must be boolean")
 
-        return OpenUrlAction(
+        url_class = ShowUrlAction if action_type == ActionType.SHOW_URL else OpenUrlAction
+        return url_class(
             uid=self.uid_factory.new_uid(),
             label=label,
             message=message,

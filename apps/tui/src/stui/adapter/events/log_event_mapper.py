@@ -86,7 +86,7 @@ class ActionOpenUrlValueModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     uid: str
-    type: Literal["open_url"]
+    type: Literal["open_url", "show_url"]
     label: str
     message: str | None = None
     url: str
@@ -673,7 +673,7 @@ def _to_action_value(value: JsonObject, label: str) -> ActionBaseValue:
     uid = model.uid.strip()
     if not uid:
         raise RuntimeError(f"logs command returned invalid {label}: action uid is required")
-    if model.type == "open_url":
+    if model.type in ("open_url", "show_url"):
         open_url = _validate_model(
             ActionOpenUrlValueModel,
             value,

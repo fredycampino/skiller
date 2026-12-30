@@ -4,6 +4,8 @@ All notable changes to this project should be summarized here before a version i
 
 ## Unreleased
 
+## 0.1.0-beta.61 - 2026-12-30
+
 ### Changed
 - Require a trailing slash for named instruction directories: `name` searches only for `name.md`, while `name/` loads the directory’s direct `*.md` files alphabetically. Both use packaged paths before configured `instruction_paths`, without falling back between file and directory types. Explicit file paths retain environment-variable expansion.
 - Standardize bundled instructions with YAML metadata and updated guidance. Rename the following files under `apps/instructions/`; update flow references to the new instruction names. The three files in `dev-skiller/` are now loaded together through `instructions: ["dev-skiller/"]`.
@@ -23,6 +25,9 @@ All notable changes to this project should be summarized here before a version i
 | `solve-task-style.md` | `use-iterative-tasks.md` |
 
 ### Added
+- Configure additional `instruction_paths`; new default runtime configuration files include empty `flow_paths` and `instruction_paths` lists.
+- Support environment variables, home expansion, flow-relative paths, and `{{flow.dir}}` / `{{runtime.cwd}}` templates in request log destinations. Invalid destinations report `CONFIG_INVALID`; log write failures are silent and retried on subsequent requests.
+- Add website documentation for harness system messages and instructions.
 - Add `use-instructions.md` to explain instruction authoring, references, and runtime loading.
 
 ### Fixed

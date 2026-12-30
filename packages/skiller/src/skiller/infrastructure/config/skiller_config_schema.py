@@ -39,10 +39,12 @@ class SkillerConfigModel(BaseModel):
     webhooks: WebhooksConfigModel = Field(default_factory=WebhooksConfigModel)
     flow_paths: tuple[str, ...] = ()
 
-    @field_validator("flow_paths")
+    instruction_paths: tuple[str, ...] = ()
+
+    @field_validator("flow_paths", "instruction_paths")
     @classmethod
     def normalize_flow_paths(cls, paths: tuple[str, ...]) -> tuple[str, ...]:
         normalized_paths = tuple(path.strip() for path in paths)
         if any(not path for path in normalized_paths):
-            raise ValueError("Flow paths must not be empty")
+            raise ValueError("Search paths must not be empty")
         return normalized_paths

@@ -74,6 +74,13 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Harness instructions',
+          items: [
+            { label: 'System', slug: 'docs/configuration/system' },
+            { label: 'Instructions', slug: 'docs/configuration/instructions' },
+          ],
+        },
+        {
           label: 'Harness tools',
           items: [
             { label: 'Overview', slug: 'docs/tools/overview' },

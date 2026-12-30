@@ -1,6 +1,11 @@
-# Basic Headless LM Studio Usage
+---
+name: use-lms
+description: Use the LM Studio CLI to serve models without the graphical app. Follow this guide when managing the daemon, HTTP server, or loaded model instances.
+---
 
-This guide explains the concepts and workflow for serving models with LM Studio. The commands match the installation used in this experience; options may change between versions. Refer to the installed tool's help and the [official documentation](https://lmstudio.ai/docs/developer) for details.
+# Headless LM Studio Usage
+
+Run commands on the model host. Replace placeholders before running examples. Check the installed version's `--help` or the [official documentation](https://lmstudio.ai/docs/developer) for available options.
 
 ## Components and Prerequisites
 
@@ -9,7 +14,7 @@ This guide explains the concepts and workflow for serving models with LM Studio.
 
 Verify that these components are installed. If they are missing, request their installation.
 
-Also request permission to run the `lms` command and access its installation path. If `lms` is not on the PATH, use its installed location. Run management commands on the machine that will host the models.
+Also request permission to run the `lms` command and access its installation path. If `lms` is not on the PATH, use its installed location.
 
 ## 1. Start the Background Service
 
@@ -22,10 +27,10 @@ lms daemon up
 
 ## 2. Start the HTTP Server
 
-Start the server on the host's local network IP address:
+Use localhost for local clients. Only replace `127.0.0.1` with the host’s LAN address when the user requests network access.
 
 ```bash
-lms server start --bind <LOCAL_IP> --port 1234
+lms server start --bind 127.0.0.1 --port 1234
 ```
 
 ## 3. Choose a Model
@@ -39,10 +44,10 @@ lms ps
 
 ## 4. Load, Unload, and Switch Models
 
-Load a model, for example Qwen 27B IQ4_XS with maximum GPU offload, a 32K context, one slot, and MTP disabled:
+Choose a model key from `lms ls`. If no suitable instance is already loaded, this example uses maximum GPU offload, a 32K context, one slot, and MTP disabled:
 
 ```bash
-lms load qwen3.8-27b@iq4_xs --gpu max --context-length 32768 --parallel 1 --no-speculative-draft-mtp
+lms load <MODEL_KEY> --gpu max --context-length 32768 --parallel 1 --no-speculative-draft-mtp
 lms ps
 ```
 
@@ -51,7 +56,7 @@ lms ps
 To unload an instance, use its identifier from `lms ps`:
 
 ```bash
-lms unload qwen3.8-27b@iq4_xs
+lms unload <INSTANCE_ID>
 ```
 
 To switch models, wait for requests to finish, unload the current model, and load the new one:
@@ -64,7 +69,7 @@ lms ps
 
 Also update the model identifier in the client. Refer to `lms load --help` to adjust the load settings for the new model.
 
-To unload all instances and free their memory:
+Use this only when all instances can be stopped without disrupting other clients:
 
 ```bash
 lms unload --all
@@ -88,8 +93,4 @@ lms daemon down
 
 A loaded model occupies VRAM and may increase GPU power consumption even when no inference is running. The increase depends on the hardware, model, and runtime configuration.
 
-**Unload the model when it will not be used** to free VRAM and reduce idle power consumption. The HTTP server can remain running:
-
-```bash
-lms unload --all
-```
+Unload only the unused instance with `lms unload <INSTANCE_ID>`. The HTTP server can remain running. To unload a model automatically after a period of inactivity, add `--ttl <seconds>` when loading it.

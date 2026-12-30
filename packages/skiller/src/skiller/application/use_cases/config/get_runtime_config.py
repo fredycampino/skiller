@@ -13,11 +13,13 @@ class GetRuntimeConfigUseCase:
         environment_config_path: str | None,
         default_config_path: Path,
         runtime_cwd: Path,
+        packaged_instruction_paths: tuple[Path, ...] = (),
     ) -> None:
         self.runtime_config = runtime_config
         self.packaged_flow_paths = packaged_flow_paths
         self.environment_config_path = environment_config_path
         self.default_config_path = default_config_path
+        self.packaged_instruction_paths = packaged_instruction_paths
         self.runtime_cwd = runtime_cwd.resolve(strict=False)
 
     def execute(self) -> SkillerConfig:
@@ -39,4 +41,7 @@ class GetRuntimeConfigUseCase:
             runtime=config.runtime,
             webhooks=config.webhooks,
             flow_paths=tuple(flow_paths),
+            instruction_paths=tuple(dict.fromkeys(
+                (*self.packaged_instruction_paths, *config.instruction_paths)
+            )),
         )

@@ -6,7 +6,7 @@ _PACKAGED_INSTRUCTION_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*$")
 
 
 def is_packaged_instruction(reference: str) -> bool:
-    return _PACKAGED_INSTRUCTION_PATTERN.fullmatch(reference) is not None
+    return _PACKAGED_INSTRUCTION_PATTERN.fullmatch(reference.removesuffix("/")) is not None
 
 
 def parse_instruction_references(value: object) -> tuple[str, ...]:

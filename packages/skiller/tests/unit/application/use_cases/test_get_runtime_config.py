@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -173,3 +174,20 @@ def _config(flow_path: Path) -> SkillerConfig:
         ),
         flow_paths=(flow_path,),
     )
+
+
+def test_get_runtime_config_prioritizes_packaged_instruction_paths(tmp_path: Path) -> None:
+    default_path = tmp_path / "config.json"
+    packaged = tmp_path / "packaged"
+    custom = tmp_path / "custom"
+    config = replace(_config(tmp_path), instruction_paths=(custom, packaged, custom))
+    use_case = GetRuntimeConfigUseCase(
+        runtime_config=_FakeRuntimeConfigPort({default_path: config}),
+        packaged_flow_paths=_FakePackagedFlowPathsPort(),
+        environment_config_path=None,
+        default_config_path=default_path,
+        runtime_cwd=tmp_path,
+        packaged_instruction_paths=(packaged,),
+    )
+
+    assert use_case.execute().instruction_paths == (packaged, custom)

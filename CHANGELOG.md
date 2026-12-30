@@ -4,6 +4,30 @@ All notable changes to this project should be summarized here before a version i
 
 ## Unreleased
 
+### Changed
+- Require a trailing slash for named instruction directories: `name` searches only for `name.md`, while `name/` loads the directory’s direct `*.md` files alphabetically. Both use packaged paths before configured `instruction_paths`, without falling back between file and directory types. Explicit file paths retain environment-variable expansion.
+- Standardize bundled instructions with YAML metadata and updated guidance. Rename the following files under `apps/instructions/`; update flow references to the new instruction names. The three files in `dev-skiller/` are now loaded together through `instructions: ["dev-skiller/"]`.
+
+| Previous path | New path |
+| --- | --- |
+| `assistant-first-agent.md` | `guide-first-agent.md` |
+| `code-style.md` | `use-python-style.md` (generic rules); project-specific rules move to `dev-skiller/architecture.md` |
+| `create-flows.md` | `use-flows.md` |
+| `ddgs-use.md` | `use-ddgs.md` |
+| `response-style.md` | `use-response-style.md` |
+| `skiller-dev.md` | `dev-skiller/architecture.md` |
+| `skiller-permissions.md` | `use-permission.md` |
+| `skiller-user.md` | `use-skiller.md` |
+| `skiller-website.md` | `dev-skiller/website.md` |
+| `skiller-workflow.md` | `dev-skiller/workflow.md` |
+| `solve-task-style.md` | `use-iterative-tasks.md` |
+
+### Added
+- Add `use-instructions.md` to explain instruction authoring, references, and runtime loading.
+
+### Fixed
+- Handle missing or empty environment variables in instruction file references as recoverable agent configuration errors (`CONFIG_INVALID`). Skip model execution and follow the step’s normal continuation without failing the run, as with missing or unreadable instruction files.
+
 ## 0.1.0-beta.60 - 2026-12-28
 
 ### Breaking Changes

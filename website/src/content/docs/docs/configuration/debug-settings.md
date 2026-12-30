@@ -40,12 +40,51 @@ Both files use the same structure:
 | --- | --- | --- |
 | `log_request` | Enables request and response logging. | `false` |
 | `log_streaming` | Captures streaming events where supported, when request logging is enabled. | `false` |
-| `log_request_file` | Log destination; null uses the provider-specific path below. | `null` |
+| `log_request_file` | Log destination; null, empty, or omitted uses the provider-specific path below. | `null` |
 | `log_override_file` | Reuses the destination for each request instead of creating timestamped files. | `true` |
 
 ## Log files
 
-Without a custom destination, logs use `~/.skiller/logs/request/<provider>/request.json`. With log_override_file enabled, each new request replaces the previous log. Disable it to keep separate timestamped files.
+Without a custom destination, logs use `~/.skiller/logs/request/<provider>/request.json`. With `log_override_file` enabled, each new request replaces the previous log. Disable it to keep separate timestamped files.
+
+### Custom destination paths
+
+| Example | Resolution |
+| --- | --- |
+| `/logs/request.json` | Absolute path. |
+| `~/logs/request.json` | Current user's home directory. |
+| `./logs/request.json` | Relative to the flow YAML directory, not the profile or global configuration file. |
+| `$LOG_DIR/request.json` or `${LOG_DIR}/request.json` | Variables from the Runtime process environment. |
+| `{{flow.dir}}/logs/request.json` | Directory containing the flow YAML. |
+| `{{runtime.cwd}}/logs/request.json` | Runtime working directory. |
+
+### Example: write to a file
+
+In the agent profile JSON:
+
+```json
+{
+  "debug": {
+    "log_request": true,
+    "log_request_file": "./logs/llm.json",
+    "log_override_file": true
+  }
+}
+```
+
+This writes to `logs/llm.json` beside the flow YAML. Each request replaces the file. Set `log_override_file` to `false` to keep timestamped files instead.
+
+For an environment variable, use `"log_request_file": "$SKILLER_LOGS/llm.json"` and export `SKILLER_LOGS` before starting Skiller.
+
+### Errors and retries
+
+- Missing or empty variable, unknown template, or invalid path: `CONFIG_INVALID` identifies `debug.log_request_file`. No model call; the flow continues without failing the run.
+- File read/write failure: silently ignored; the next request retries.
+- `log_request: false`: no path resolution or logging.
+
+Only `{{flow.dir}}` and `{{runtime.cwd}}` are supported templates. Relative paths resolve from the flow directory. No shell commands are executed.
+
+### Streaming and privacy
 
 Streaming capture is implemented by Codex and Bedrock. The OpenAI-compatible adapter does not use log_streaming.
 

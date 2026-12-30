@@ -1,8 +1,11 @@
-# Code Style
+---
+name: use-python-style
+description: Write clear Python code with explicit contracts and predictable control flow. Use when writing, refactoring, or reviewing Python.
+---
 
-This file is the canonical source of truth for Skiller code style. Its instructions apply to new
-code and to code changed as part of the current work. They define the default style for `domain`,
-`application`, interfaces, and infrastructure.
+# Python Code Style
+
+Apply these rules to new and modified Python code.
 
 Imperative rules such as **use**, **keep**, and **do not** are requirements. Rules written as
 **prefer** describe the default choice; deviate only when the alternative makes the contract or
@@ -19,16 +22,16 @@ flow clearer.
 Preferred:
 
 ```python
-current_step = result.current_step
+order = result.order
 
-if status != CurrentStepStatus.READY or current_step is None:
+if status != OrderStatus.READY or order is None:
     continue
 
-if current_step.step_type == StepType.NOTIFY:
+if order.delivery == Delivery.PICKUP:
     ...
     continue
 
-if current_step.step_type == StepType.MCP:
+if order.delivery == Delivery.SHIPPING:
     ...
     continue
 ```
@@ -36,10 +39,10 @@ if current_step.step_type == StepType.MCP:
 Avoid:
 
 ```python
-if status == CurrentStepStatus.READY and current_step is not None:
-    if current_step.step_type == StepType.NOTIFY:
+if status == OrderStatus.READY and order is not None:
+    if order.delivery == Delivery.PICKUP:
         ...
-    elif current_step.step_type == StepType.MCP:
+    elif order.delivery == Delivery.SHIPPING:
         ...
 ```
 
@@ -78,7 +81,7 @@ if status == CurrentStepStatus.READY and current_step is not None:
   argument count.
 - Introduce a semantic request or state object when related values travel together across multiple
   layers, are repeatedly passed together, or must remain consistent as a unit.
-- Prefer names such as `AgentRunState`, `CurrentStep`, or `ToolExecutionRequest` over generic
+- Prefer names such as `OrderStatus`, `ShippingAddress`, or `PaymentRequest` over generic
   parameter bags.
 - Keep grouped objects focused. Do not create a mutable mega-state object containing unrelated
   operation data.
@@ -94,7 +97,7 @@ if status == CurrentStepStatus.READY and current_step is not None:
 Preferred:
 
 ```python
-wait_request = ToolProcessWait(
+wait_request = ProcessWaitRequest(
     handle=handle,
     timeout=timeout,
     interrupt=interrupt,
@@ -108,7 +111,6 @@ Avoid:
 wait_result = process_runner.wait(
     handle,
     timeout=timeout,
-    run_id=run_id,
     interrupt_signal=interrupt,
 )
 ```
@@ -116,7 +118,7 @@ wait_result = process_runner.wait(
 Also avoid moving those values into temporary service state:
 
 ```python
-self.run_id = run_id
+self.timeout = timeout
 self.interrupt = interrupt
 wait_result = process_runner.wait(handle)
 ```
@@ -136,64 +138,30 @@ wait_result = process_runner.wait(handle)
 Preferred:
 
 ```python
-system = f"{AGENT_RUNTIME_SYSTEM}\n\n{step.system}"
-tool_names = list(step.tools)
-tool_configs = self.tool_manager.get_tool_configs(tool_names)
-tools = tuple(tool_configs)
-config = self._apply_step_overrides(config=config, step=step)
+title = f"{prefix}: {report.name}"
+columns = list(report.columns)
+labels = tuple(schema.get_labels(columns))
 
-return AgentRunnerConfig(
-    system=system,
-    task=step.task,
-    context_id=step.context_id,
-    tools=tools,
-    config=config,
-)
+return Table(title=title, labels=labels)
 ```
 
 Avoid:
 
 ```python
-return AgentRunnerConfig(
-    system=f"{AGENT_RUNTIME_SYSTEM}\n\n{step.system}",
-    task=step.task,
-    context_id=step.context_id,
-    tools=tuple(self.tool_manager.get_tool_configs(list(step.tools))),
-    config=self._apply_step_overrides(config=config, step=step),
+return Table(
+    title=f"{prefix}: {report.name}",
+    labels=tuple(schema.get_labels(list(report.columns))),
 )
 ```
 
-## YAML-Driven Behavior
-
-- Keep YAML-driven behavior explicit, validated, and deterministic.
-- Do not introduce hidden fallbacks that silently change the meaning of an omitted or invalid
-  field.
-- Resolve external YAML values into typed internal contracts before executing the operation.
-- Given the same workflow snapshot, inputs, and persisted external events, control-flow decisions
-  should be reproducible. Any nondeterministic external operation must be explicit in the workflow.
-
 ## Naming
 
-- Follow
-  `<path-docs>/architecture/naming-style.md`
-  for ports, infrastructure port implementations, datasources, and mappers.
 - Name a value or component for its domain role in the current context.
 - Avoid generic names such as `ctx`, `data`, `payload`, `params`, `info`, or `obj` when a more
   precise domain name exists. A conventional name is acceptable when the surrounding contract
   makes its meaning exact.
-- Do not use `context` as a generic suffix. Distinguish runtime context, agent context, LLM context,
-  and other domain-specific contexts.
-- Prefer precise names such as `run`, `turn`, `agent_id`, `context_id`,
-  `agent_context_entries`, `tool_request`, or `current_step`.
-- Translate a broad outer-layer name at the boundary when the inner component has a more precise
-  domain term. For example, translate `step_id` to `agent_id` when entering an agent-specific
-  component.
+- Use specific names such as `shipping_address` or `payment_request` instead of a generic `context`.
+- Translate broad external names into precise internal terms at the boundary. For example, map
+  `id` from a customer record to `customer_id` when creating an order.
 - Names such as `dispatch` or `process` are valid when they describe the actual operation. Prefer a
   more specific domain verb when one exists.
-
-## Package Files
-
-- Use namespace packages for new directories by default; do not add `__init__.py` automatically.
-- Add `__init__.py` only for package initialization, an intentional public API through re-exports,
-  or a proven tooling or runtime compatibility requirement.
-- Do not add a docstring-only `__init__.py`.

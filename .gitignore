@@ -26,6 +26,7 @@ ENV/
 # JavaScript dependencies and build artifacts
 node_modules/
 website/dist/
+website/.*.log
 
 .pyre/
 .pytype/

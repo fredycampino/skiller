@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document explains the architectural patterns used by the TUI. It does not document command syntax or command semantics. Those live in [`../../instructions/skiller-user.md`](../../instructions/skiller-user.md).
+This document explains the architectural patterns used by the TUI. It does not document command syntax or command semantics. Those live in [`../../instructions/use-skiller.md`](../../instructions/use-skiller.md).
 
 ## Core Patterns
 

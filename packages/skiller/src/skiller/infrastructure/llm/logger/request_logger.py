@@ -44,42 +44,56 @@ class FileLLMRequestLogger:
         file: Path,
         overwrite: bool | None = None,
     ) -> None:
-        file.parent.mkdir(parents=True, exist_ok=True)
-        self._sequence += 1
-        should_overwrite = self.overwrite if overwrite is None else overwrite
-        path = file if should_overwrite else _timestamped_path(file)
-        safe_request = self.redact_request(request=request)
-        payload = {
-            "sequence": self._sequence,
-            "request": to_log_value(safe_request),
-            "response": None,
-            "error": None,
-        }
-        _write_json(path, payload)
-        self.current_path = path
+        self.current_path = None
+        try:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            self._sequence += 1
+            should_overwrite = self.overwrite if overwrite is None else overwrite
+            path = file if should_overwrite else _timestamped_path(file)
+            safe_request = self.redact_request(request=request)
+            payload = {
+                "sequence": self._sequence,
+                "request": to_log_value(safe_request),
+                "response": None,
+                "error": None,
+            }
+            _write_json(path, payload)
+            self.current_path = path
+        except (OSError, ValueError, UnicodeError):
+            pass
 
     def log_response(
         self,
         *,
         response: object,
     ) -> None:
-        path = self._current_path()
-        payload = _read_json(path)
-        safe_response = self.redact_response(response=response)
-        payload["response"] = to_log_value(safe_response)
-        payload["error"] = None
-        _write_json(path, payload)
+        if self.current_path is None:
+            return
+        try:
+            path = self.current_path
+            payload = _read_json(path)
+            safe_response = self.redact_response(response=response)
+            payload["response"] = to_log_value(safe_response)
+            payload["error"] = None
+            _write_json(path, payload)
+        except (OSError, ValueError, UnicodeError):
+            self.current_path = None
 
     def log_error(
         self,
         *,
         error: str,
     ) -> None:
-        path = self._current_path()
-        payload = _read_json(path)
-        payload["response"] = None
-        payload["error"] = error
-        _write_json(path, payload)
+        if self.current_path is None:
+            return
+        try:
+            path = self.current_path
+            payload = _read_json(path)
+            payload["response"] = None
+            payload["error"] = error
+            _write_json(path, payload)
+        except (OSError, ValueError, UnicodeError):
+            self.current_path = None
 
     def redact_request(
         self,
@@ -95,10 +109,6 @@ class FileLLMRequestLogger:
     ) -> object:
         return response
 
-    def _current_path(self) -> Path:
-        if self.current_path is None:
-            raise RuntimeError("LLM request log response requires a request log")
-        return self.current_path
 
 
 def redact_keys(

@@ -24,6 +24,7 @@ from skiller.infrastructure.config.agent_config_schema import (
     EventOutputConfigModel,
     LoopConfigModel,
 )
+from skiller.infrastructure.config.file_reference_resolver import resolve_runtime_file_reference
 
 DEFAULT_LLM_REQUEST_LOG_FILE = "~/.skiller/logs/request/{provider}/request.json"
 
@@ -73,6 +74,7 @@ class AgentConfigMapper:
             log_request_file=_resolve_log_request_file(
                 debug_config=config.debug,
                 provider=config.llm.provider,
+                flow_dir=tools_base_path,
             ),
             log_override_file=config.debug.log_override_file,
         )
@@ -112,10 +114,19 @@ def _resolve_log_request_file(
     *,
     debug_config: DebugConfigModel,
     provider: str,
-) -> str:
+    flow_dir: Path,
+) -> str | None:
     if debug_config.log_request_file is None or not debug_config.log_request_file.strip():
         return DEFAULT_LLM_REQUEST_LOG_FILE.format(provider=provider)
-    return debug_config.log_request_file
+    if not debug_config.log_request:
+        return debug_config.log_request_file
+    try:
+        reference = debug_config.log_request_file.replace(
+            "{{flow.dir}}", str(flow_dir.resolve())
+        ).replace("{{runtime.cwd}}", str(Path.cwd().resolve()))
+        return str(resolve_runtime_file_reference(reference, base_dir=flow_dir.resolve()))
+    except (ValueError, OSError) as exc:
+        raise ValueError(f"Invalid debug.log_request_file: {exc}") from exc
 
 
 def _build_tool_runtime_configs(

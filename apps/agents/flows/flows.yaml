@@ -20,14 +20,15 @@ steps:
     system:
       file: "./system.md"
     instructions:
-      - "solve-task-style"
-      - "create-flows"
-      - "assistant-first-agent"
-      - "response-style"
-      - "code-style"
-      - "skiller-permissions"
-      - "skiller-user"
-      - "ddgs-use"
+      - use-iterative-tasks
+      - use-flows
+      - guide-first-agent
+      - use-instructions
+      - use-response-style
+      - use-python-style
+      - use-permission
+      - use-skiller
+      - use-ddgs
 
     task: '{{output_value("ask_user").payload.text}}'
     tools:

@@ -30,7 +30,7 @@ Follow:
 Use the CLI quick guide for common run, inspect, resume, webhook, channel, and
 cleanup workflows:
 
-- [CLI Quick Guide](../../instructions/skiller-user.md)
+- [use-skiller]
 - [CLI Command Catalogue](../../docs/cli/catalogue.md)
 
 Use command-specific docs when exact flags, output, or exit behavior matters:

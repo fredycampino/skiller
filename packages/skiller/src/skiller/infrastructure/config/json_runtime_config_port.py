@@ -31,4 +31,5 @@ class JsonRuntimeConfigPort(RuntimeConfigPort):
                 port=self.settings.webhooks_port,
             ),
             flow_paths=config.flow_paths,
+            instruction_paths=config.instruction_paths,
         )

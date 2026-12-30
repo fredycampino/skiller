@@ -36,7 +36,14 @@ class FlowNotifyActionChecker:
 
         self._check_label(step=step, raw_action=raw_action, errors=errors)
         self._check_auto(step=step, raw_action=raw_action, errors=errors)
-        if action_type == ActionType.OPEN_URL:
+        if action_type == ActionType.SHOW_URL and raw_action.get("auto") is True:
+            errors.append(
+                FlowCheckError(
+                    code="FLOW_NOTIFY_ACTION_AUTO_INVALID",
+                    message=f"show_url cannot be automatic (step={step.step_id})",
+                )
+            )
+        if action_type in (ActionType.OPEN_URL, ActionType.SHOW_URL):
             self._check_message(step=step, raw_action=raw_action, errors=errors)
             self._check_url(step=step, raw_action=raw_action, errors=errors)
             return
@@ -52,7 +59,11 @@ class FlowNotifyActionChecker:
         errors: list[FlowCheckError],
     ) -> ActionType | None:
         raw_type = str(raw_action.get("type", "")).strip()
-        supported_types = {ActionType.OPEN_URL.value, ActionType.RUN.value}
+        supported_types = {
+            ActionType.OPEN_URL.value,
+            ActionType.SHOW_URL.value,
+            ActionType.RUN.value,
+        }
         if raw_type in supported_types:
             return ActionType(raw_type)
 
@@ -60,7 +71,7 @@ class FlowNotifyActionChecker:
             FlowCheckError(
                 code="FLOW_NOTIFY_ACTION_TYPE_UNSUPPORTED",
                 message="FLOW_NOTIFY_ACTION_TYPE_UNSUPPORTED: notify action type "
-                f"must be {ActionType.OPEN_URL.value} or {ActionType.RUN.value} "
+                f"must be {ActionType.OPEN_URL.value}, show_url or {ActionType.RUN.value} "
                 f"(step={step.step_id})",
             )
         )

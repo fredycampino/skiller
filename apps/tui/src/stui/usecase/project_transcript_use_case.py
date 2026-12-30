@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from stui.viewmodel.console_screen_state import (
     ConsoleScreenState,
     NotifyActionDoneItem,
+    OutputFormat,
     RunOutputItem,
     RunResumeItem,
     RunStepItem,
@@ -26,12 +27,20 @@ class ProjectTranscriptUseCase:
     ) -> list[TranscriptItem]:
         visible_items: list[TranscriptItem] = []
         for item in state.transcript.items:
+            if isinstance(item, StepNotifyActionItem) and item.action.type == "show_url":
+                visible_items.append(
+                    StepNotifyOutputItem(
+                        sequence=item.sequence,
+                        run_id=item.run_id,
+                        step_type=item.step_type,
+                        message=item.message,
+                        format=OutputFormat.MARKDOWN,
+                    )
+                )
+                continue
             if isinstance(item, (StepNotifyActionItem, NotifyActionDoneItem)):
                 continue
-            if (
-                state.transcript.mode == TranscriptMode.CHAT
-                and _should_hide_in_chat_mode(item)
-            ):
+            if state.transcript.mode == TranscriptMode.CHAT and _should_hide_in_chat_mode(item):
                 continue
             visible_items.append(item)
         return visible_items

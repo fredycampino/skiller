@@ -1481,3 +1481,32 @@ def test_resize_does_not_schedule_viewmodel_state_emission(
             assert app.query_one("#footer-wide").display is True
 
     asyncio.run(run())
+
+
+def test_show_url_displays_plain_text_and_only_done() -> None:
+    from dataclasses import replace
+
+    async def run() -> None:
+        viewmodel = build_viewmodel(
+            session_key="main", run_port=NeverCalledRunPort(),
+            waiting_port=NeverCalledWaitingPort(), runs_port=FakeRunsPort(),
+        )
+        original = _notify_action_state()
+        action = replace(original.action, type="show_url", label="Done", auto=False)
+        state = replace(original, action=action, message=action.url, highlight="ABCD-1234")
+        viewmodel.state.set_notify_action(state)
+        app = ConsoleScreen(viewmodel=viewmodel)
+        async with app.run_test(size=(80, 24)) as pilot:
+            message = app.query_one("#notify-action-message", Static).content
+            assert str(message) == action.url
+            assert not any(span.style.link for span in message.spans)
+            assert not app.query_one("#notify-action-open-link", Button).display
+            done = app.query_one("#notify-action-done", Button)
+            assert done.display and str(done.label) == "Done"
+            done.focus()
+            await pilot.press("right")
+            assert app.focused.id == "prompt"
+            assert app.query_one(ActionOpenUrlView).display
+            assert str(app.query_one("#notify-action-highlight", Static).content) == "ABCD-1234"
+
+    asyncio.run(run())

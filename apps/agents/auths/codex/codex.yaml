@@ -59,7 +59,56 @@ steps:
       ```
 
       The setup run will clean its persisted context after it finishes.
-    next: prepare_authorization
+    next: check_browser_availability
+
+  - shell: check_browser_availability
+    allowed_paths: ["~/.skiller"]
+    command: |-
+      "{{runtime.python}}" "{{flow.dir}}/codex_auth.py" check-browser-availability
+    cwd: .
+    timeout: 15
+    check: true
+    next: route_browser_availability
+
+  - switch: route_browser_availability
+    value: '{{output_value("check_browser_availability").stdout}}'
+    cases:
+      available: prepare_authorization
+    default: request_device_code
+
+  - shell: request_device_code
+    allowed_paths: ["~/.skiller"]
+    command: |-
+      "{{runtime.python}}" "{{flow.dir}}/codex_auth.py" request-device-code
+    cwd: .
+    timeout: 65
+    check: true
+    next: notify_device_authorization
+
+  - notify: notify_device_authorization
+    format: markdown
+    message: |
+      Copy and open this URL on any device:
+
+      https://auth.openai.com/codex/device
+
+      Use the code:
+
+      `{{output_value("request_device_code").stdout}}`
+    action:
+      type: show_url
+      label: Done
+      url: https://auth.openai.com/codex/device
+    next: wait_device_authorization
+
+  - shell: wait_device_authorization
+    allowed_paths: ["~/.skiller"]
+    command: |-
+      "{{runtime.python}}" "{{flow.dir}}/codex_auth.py" wait-device-authorization
+    cwd: .
+    timeout: 1030
+    check: true
+    next: require_credentials
 
   - shell: prepare_authorization
     allowed_paths:

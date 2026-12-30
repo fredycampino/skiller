@@ -422,6 +422,11 @@ class NotifyActionState:
     run_id: str
     message: str
     action: ActionOpenUrlItem
+    highlight: str = ""
+
+    @property
+    def show_url(self) -> bool:
+        return self.action.type == "show_url"
 
 
 @dataclass

@@ -207,3 +207,22 @@ def _action_item_without_action_message() -> StepNotifyActionItem:
             url="https://example.com/oauth/start",
         ),
     )
+
+
+def test_show_url_highlights_code_until_run_finishes() -> None:
+    from dataclasses import replace
+
+    from stui.viewmodel.console_screen_state import RunFinishedItem
+
+    state = ConsoleScreenState()
+    item = _action_item()
+    action = replace(item.action, type="show_url", message="Use the code:\n\n`ABCD-1234`\n")
+    state.transcript.items.append(replace(item, action=action))
+    project = ProjectNotifyActionUseCase()
+    project.execute(state=state)
+    assert state.notify_action is not None
+    assert state.notify_action.message == "Use the code:"
+    assert state.notify_action.highlight == "ABCD-1234"
+    state.transcript.items.append(RunFinishedItem(run_id=item.run_id, status="SUCCESS"))
+    project.execute(state=state)
+    assert state.notify_action is None

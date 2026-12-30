@@ -169,6 +169,17 @@ def build_textual_css(theme: TuiTheme = DEFAULT_TUI_THEME) -> str:
             content-align: right bottom;
         }}
 
+        #right-status-column.show-url {{
+            width: 46;
+        }}
+
+        #notify-action-highlight {{
+            width: 100%;
+            height: auto;
+            margin-top: 1;
+            text-align: center;
+        }}
+
         #notify-action-message {{
             height: auto;
             width: 100%;

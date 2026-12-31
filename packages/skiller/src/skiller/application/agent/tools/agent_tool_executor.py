@@ -17,7 +17,12 @@ from skiller.application.agent.tools.tool_manager import (
     ToolManager,
     ToolPrepareFailure,
 )
-from skiller.domain.run.steering_model import SteeringAgentInterrupt
+from skiller.domain.event.event_agent_model import (
+    ToolApprovalRequestedPayload,
+    ToolApprovalResolution,
+    ToolApprovalResolvedPayload,
+)
+from skiller.domain.run.steering_model import SteeringAgentInterrupt, SteeringToolApprovalDecision
 from skiller.domain.shared.steering_port import SteeringPort
 from skiller.domain.tool.tool_contract import ToolResult, ToolResultStatus
 from skiller.domain.tool.tool_execution_model import (
@@ -72,7 +77,9 @@ class AgentToolExecutor:
         parent_sequence = self.assistant_message_event(request)
         request = replace(request, parent_sequence=parent_sequence)
         calls = self.tool_manager.prepare_calls(request)
-        executions = ToolExecutionList(self.process_runner, self.tool_manager)
+        executions = ToolExecutionList(
+            self.process_runner, self.tool_manager, on_resolved=self.tool_approval_resolved_event
+        )
 
         if not executions.build(
             calls,
@@ -88,6 +95,12 @@ class AgentToolExecutor:
         while executions.has_pending():
             if self.steering.pop(request.context.run_id, SteeringAgentInterrupt):
                 return executions.cancel(on_cancel=self.interrupt_tool_calls_event)
+            if executions.has_pending_approvals():
+                decisions = self.steering.pop(request.context.run_id, SteeringToolApprovalDecision)
+                if decisions:
+                    executions.approvals(
+                        item for item in decisions if isinstance(item, SteeringToolApprovalDecision)
+                    )
             executions.update(on_complete=self.tool_result_event)
             if executions.has_pending():
                 time.sleep(TOOL_POLL_INTERVAL_SECONDS)
@@ -140,6 +153,37 @@ class AgentToolExecutor:
         )
         entry = self.context_publisher.publish_tool_call(request=request, tool_call=call)
         self.event_publisher.emit_tool_call(entry=entry, config=request.event_config)
+
+        if execution.approval_id is not None:
+            self.event_publisher.emit_tool_approval(
+                run_id=request.context.run_id,
+                step_id=request.agent_id,
+                payload=ToolApprovalRequestedPayload(
+                    turn_id=request.turn_id,
+                    tool_call_id=call.tool_call_id,
+                    tool=call.tool,
+                    approval_id=execution.approval_id,
+                    args=call.args,
+                ),
+            )
+
+    def tool_approval_resolved_event(
+        self, execution: ToolExecution, resolution: ToolApprovalResolution
+    ) -> None:
+        if execution.approval_id is None:
+            raise ValueError("Missing approval ID for pending tool")
+        request = execution.request
+        self.event_publisher.emit_tool_approval(
+            run_id=request.context.run_id,
+            step_id=request.agent_id,
+            payload=ToolApprovalResolvedPayload(
+                turn_id=request.turn_id,
+                tool_call_id=execution.call.tool_call_id,
+                tool=execution.call.prepare_result.tool_name,
+                approval_id=execution.approval_id,
+                resolution=resolution,
+            ),
+        )
 
     def tool_result_event(self, execution: ToolExecution) -> None:
         request = execution.request

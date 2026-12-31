@@ -5,7 +5,13 @@ import pytest
 
 from skiller.application.tools.shell import ShellProcessTool, ShellToolRequest
 from skiller.application.tools.shell.config import ShellToolRuntimeConfig
-from skiller.domain.tool.tool_contract import ToolInput, ToolResult, ToolResultStatus
+from skiller.application.tools.shell.helper_tool import ShellHelperTool
+from skiller.domain.tool.tool_contract import (
+    ToolInput,
+    ToolPolicyStatus,
+    ToolResult,
+    ToolResultStatus,
+)
 from skiller.domain.tool.tool_process_model import ToolProcessOutput, ToolProcessRequest
 
 pytestmark = pytest.mark.unit
@@ -16,7 +22,7 @@ _GIT_STATUS_OUTPUT = (
 
 
 def test_shell_process_tool_schema_defines_json_env_values() -> None:
-    tool = ShellProcessTool()
+    tool = ShellProcessTool(helper=ShellHelperTool())
 
     schema = tool.schema().value
     properties = schema["properties"]
@@ -54,7 +60,7 @@ def test_shell_process_tool_schema_defines_json_env_values() -> None:
 def test_shell_process_tool_builds_process_request(tmp_path: Path) -> None:
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    tool = ShellProcessTool(shell="/bin/zsh")
+    tool = ShellProcessTool(helper=ShellHelperTool(shell="/bin/zsh"))
     config = ShellToolRuntimeConfig(
         definition=ShellProcessTool,
         allowed_paths=(workspace,),
@@ -80,7 +86,7 @@ def test_shell_process_tool_builds_process_request(tmp_path: Path) -> None:
         request=raw_request.request,
     )
 
-    assert policy_result.ok is True
+    assert policy_result.status == ToolPolicyStatus.ALLOWED
     assert policy_result.request is not None
     request = tool.call(
         config=config,
@@ -96,7 +102,7 @@ def test_shell_process_tool_builds_process_request(tmp_path: Path) -> None:
 
 
 def test_shell_process_tool_serializes_structured_env_values_as_json() -> None:
-    tool = ShellProcessTool()
+    tool = ShellProcessTool(helper=ShellHelperTool())
 
     result = tool.request(
         ToolInput(
@@ -128,7 +134,7 @@ def test_shell_process_tool_serializes_structured_env_values_as_json() -> None:
 
 
 def test_shell_process_tool_rejects_non_json_serializable_env_value() -> None:
-    tool = ShellProcessTool()
+    tool = ShellProcessTool(helper=ShellHelperTool())
 
     result = tool.request(
         ToolInput(
@@ -149,7 +155,7 @@ def test_shell_process_tool_rejects_non_json_serializable_env_value() -> None:
 
 
 def test_shell_process_tool_rejects_command_outside_allowed_paths() -> None:
-    tool = ShellProcessTool(shell="/bin/bash")
+    tool = ShellProcessTool(helper=ShellHelperTool(shell="/bin/bash"))
     config = ShellToolRuntimeConfig(
         definition=ShellProcessTool,
         allowed_paths=(Path.cwd(),),
@@ -160,12 +166,12 @@ def test_shell_process_tool_rejects_command_outside_allowed_paths() -> None:
         request=ShellToolRequest(command="cat /etc/passwd"),
     )
 
-    assert result.ok is False
+    assert result.status == ToolPolicyStatus.BLOCKED
     assert result.error == "shell command path escapes allowed_paths: /etc/passwd"
 
 
 def test_shell_process_tool_rejects_cwd_outside_allowed_paths() -> None:
-    tool = ShellProcessTool(shell="/bin/bash")
+    tool = ShellProcessTool(helper=ShellHelperTool(shell="/bin/bash"))
     config = ShellToolRuntimeConfig(
         definition=ShellProcessTool,
         allowed_paths=(Path.cwd(),),
@@ -176,12 +182,12 @@ def test_shell_process_tool_rejects_cwd_outside_allowed_paths() -> None:
         request=ShellToolRequest(command="pwd", cwd="/outside/workspace"),
     )
 
-    assert result.ok is False
+    assert result.status == ToolPolicyStatus.BLOCKED
     assert result.error == "shell cwd escapes allowed_paths: /outside/workspace"
 
 
 def test_shell_process_tool_rejects_command_outside_allowlist() -> None:
-    tool = ShellProcessTool(shell="/bin/bash")
+    tool = ShellProcessTool(helper=ShellHelperTool(shell="/bin/bash"))
     config = ShellToolRuntimeConfig(
         definition=ShellProcessTool,
         allowed_paths=(Path.cwd(),),
@@ -194,7 +200,7 @@ def test_shell_process_tool_rejects_command_outside_allowlist() -> None:
         request=ShellToolRequest(command="pytest -q"),
     )
 
-    assert result.ok is False
+    assert result.status == ToolPolicyStatus.BLOCKED
     assert result.error == (
         "Command 'pytest' is not in the shell allowlist. "
         "Use an allowed command (git) or ask to add 'pytest' to allowed_commands."
@@ -202,7 +208,7 @@ def test_shell_process_tool_rejects_command_outside_allowlist() -> None:
 
 
 def test_shell_process_tool_builds_result_from_output() -> None:
-    tool = ShellProcessTool(shell="/bin/bash")
+    tool = ShellProcessTool(helper=ShellHelperTool(shell="/bin/bash"))
 
     result = tool.result(
         ToolProcessOutput(
@@ -227,7 +233,7 @@ def test_shell_process_tool_builds_result_from_output() -> None:
 
 
 def test_shell_process_tool_keeps_full_stdout_in_text() -> None:
-    tool = ShellProcessTool(shell="/bin/bash")
+    tool = ShellProcessTool(helper=ShellHelperTool(shell="/bin/bash"))
 
     result = tool.result(
         ToolProcessOutput(
@@ -252,7 +258,7 @@ def test_shell_process_tool_keeps_full_stdout_in_text() -> None:
 
 
 def test_shell_process_tool_reports_success_without_stdout() -> None:
-    tool = ShellProcessTool(shell="/bin/bash")
+    tool = ShellProcessTool(helper=ShellHelperTool(shell="/bin/bash"))
 
     result = tool.result(
         ToolProcessOutput(
@@ -276,7 +282,7 @@ def test_shell_process_tool_uses_request_env_to_validate_variable_path(
     outside = tmp_path.joinpath("outside")
     outside.mkdir()
     monkeypatch.setenv("TARGET_DIR", str(workspace))
-    tool = ShellProcessTool()
+    tool = ShellProcessTool(helper=ShellHelperTool())
     config = ShellToolRuntimeConfig(
         definition=ShellProcessTool,
         allowed_paths=(workspace,),
@@ -291,7 +297,7 @@ def test_shell_process_tool_uses_request_env_to_validate_variable_path(
         ),
     )
 
-    assert result.ok is False
+    assert result.status == ToolPolicyStatus.BLOCKED
     expected_path = outside.joinpath("child")
     assert result.error == f"shell command path escapes allowed_paths: {expected_path}"
 
@@ -305,7 +311,7 @@ def test_shell_process_tool_uses_request_home_to_validate_tilde_path(
     outside_home = tmp_path / "outside"
     outside_home.mkdir()
     monkeypatch.setenv("HOME", str(workspace))
-    tool = ShellProcessTool()
+    tool = ShellProcessTool(helper=ShellHelperTool())
     config = ShellToolRuntimeConfig(
         definition=ShellProcessTool,
         allowed_paths=(workspace,),
@@ -320,7 +326,7 @@ def test_shell_process_tool_uses_request_home_to_validate_tilde_path(
         ),
     )
 
-    assert result.ok is False
+    assert result.status == ToolPolicyStatus.BLOCKED
     expected_path = outside_home / "child"
     assert result.error == f"shell command path escapes allowed_paths: {expected_path}"
 
@@ -328,7 +334,7 @@ def test_shell_process_tool_uses_request_home_to_validate_tilde_path(
 def test_shell_default_permissions_only_include_python(tmp_path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
     flow_dir = tmp_path / "flow"
-    tool = ShellProcessTool()
+    tool = ShellProcessTool(helper=ShellHelperTool())
     config = tool.to_runtime_config(
         {"allowlist_enabled": True, "allowed_commands": ["git"]}, base_path=flow_dir
     )
@@ -336,7 +342,7 @@ def test_shell_default_permissions_only_include_python(tmp_path, monkeypatch) ->
     assert config.allowed_paths == (python,)
     assert config.allowed_commands == ("git",)
     result = tool.policy(config=config, request=ShellToolRequest(command="git status"))
-    assert result.ok is False
+    assert result.status == ToolPolicyStatus.BLOCKED
 
     config = tool.to_runtime_config(
         {
@@ -347,5 +353,5 @@ def test_shell_default_permissions_only_include_python(tmp_path, monkeypatch) ->
         base_path=flow_dir,
     )
     result = tool.policy(config=config, request=ShellToolRequest(command=f"{python} --version"))
-    assert result.ok is False
+    assert result.status == ToolPolicyStatus.BLOCKED
     assert "not in the shell allowlist" in result.error

@@ -1,6 +1,11 @@
 from dataclasses import asdict
 from typing import Any
 
+from skiller.application.use_cases.agent.decide_tool_approval import (
+    DecideToolApprovalInput,
+    DecideToolApprovalResult,
+    DecideToolApprovalStatus,
+)
 from skiller.application.use_cases.agent.get_agent_stats import (
     GetAgentStatsResult,
     GetAgentStatsStatus,
@@ -35,6 +40,7 @@ from skiller.application.use_cases.agent.select_agent_model import (
     SelectAgentModelStatus,
 )
 from skiller.domain.agent.context.stats_model import AgentStats
+from skiller.domain.run.steering_model import ToolApprovalDecision
 
 
 class AgentServiceMapper:
@@ -70,6 +76,25 @@ class AgentServiceMapper:
                 for item in result.usages
             ],
         }
+        if result.error is not None:
+            payload["error"] = result.error
+        return payload
+
+    def to_tool_approval_input(
+        self, run_id: str, approval_id: str, decision: str
+    ) -> DecideToolApprovalInput:
+        return DecideToolApprovalInput(
+            run_id.strip(), approval_id.strip(), ToolApprovalDecision(decision)
+        )
+
+    def to_tool_approval_dict(self, result: DecideToolApprovalResult) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "run_id": result.run_id,
+            "status": result.status.value,
+            "enqueued": result.status == DecideToolApprovalStatus.ENQUEUED,
+        }
+        if result.item is not None:
+            payload["item"] = result.item.to_dict()
         if result.error is not None:
             payload["error"] = result.error
         return payload

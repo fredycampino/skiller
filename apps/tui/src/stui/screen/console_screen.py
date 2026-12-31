@@ -16,6 +16,7 @@ from stui.app_version import format_app_version
 from stui.di.container import build_tui_container
 from stui.di.strings import DEFAULT_TUI_STRINGS, TuiStrings
 from stui.screen.action_open_url_view import ActionOpenUrlView
+from stui.screen.action_tool_approval_view import ActionToolApprovalView
 from stui.screen.agent_context_stats_view import AgentContextStatsView
 from stui.screen.auth_table_view import AuthTableView
 from stui.screen.autocomplete_view import AutoCompleteView
@@ -78,6 +79,7 @@ class ConsoleScreen(App[str]):
                 ScreenStatusView(id="status", theme=self.ui_theme),
                 Container(
                     Vertical(
+                        ActionToolApprovalView(strings=self.ui_strings),
                         ActionOpenUrlView(
                             id="notify-action",
                             theme=self.ui_theme,
@@ -139,6 +141,12 @@ class ConsoleScreen(App[str]):
         self._prompt_view().focus_prompt()
 
     def on_key(self, event: events.Key) -> None:
+        if self.state.tool_approval is not None and not self.state.tool_approval.submitted:
+            if event.key in {"left", "right"}:
+                target = "#approval-deny" if event.key == "left" else "#approval-allow"
+                self.query_one(target, Button).focus()
+                event.stop()
+                return
         if self._handle_notify_action_focus_key(event):
             return
         if self.state.models_table.visible and event.key == "right":
@@ -185,6 +193,9 @@ class ConsoleScreen(App[str]):
         )
 
     async def action_submit(self) -> None:
+        if self.focused is not None and self.focused.id in {"approval-deny", "approval-allow"}:
+            self.focused.press()
+            return
         if self._focused_notify_action_done():
             self._done_notify_action()
             return
@@ -248,6 +259,9 @@ class ConsoleScreen(App[str]):
         self._transcript_view().scroll_page_up(animate=False, force=True)
 
     def action_transcript_scroll_up(self) -> None:
+        if self.state.tool_approval and self.query_one(ActionToolApprovalView).has_focus_within:
+            self.query_one("#approval-scroll").scroll_up(animate=False)
+            return
         if self.viewmodel.move_completion(-1):
             return
         if self.state.auth_table.visible and self._auth_table().move_selection(-1):
@@ -264,6 +278,9 @@ class ConsoleScreen(App[str]):
         self._transcript_view().scroll_page_down(animate=False, force=True)
 
     def action_transcript_scroll_down(self) -> None:
+        if self.state.tool_approval and self.query_one(ActionToolApprovalView).has_focus_within:
+            self.query_one("#approval-scroll").scroll_down(animate=False)
+            return
         if self.viewmodel.move_completion(1):
             return
         if self.state.auth_table.visible and self._auth_table().move_selection(1):
@@ -297,6 +314,11 @@ class ConsoleScreen(App[str]):
             run_name=selected_run.skill if selected_run is not None else "",
         )
         self._prompt_view().focus_prompt()
+
+    @on(ActionToolApprovalView.Decided)
+    async def on_tool_decision(self, event: ActionToolApprovalView.Decided) -> None:
+        event.stop()
+        await self.viewmodel.decide_tool_approval(event.approval, event.decision)
 
     @on(ActionOpenUrlView.OpenLink)
     def on_notify_action_open_link(self, event: ActionOpenUrlView.OpenLink) -> None:
@@ -471,6 +493,9 @@ class ConsoleScreen(App[str]):
         self.query_one("#right-status-column").set_class(
             new_state.notify_action is not None and new_state.notify_action.show_url, "show-url"
         )
+        self.query_one(ActionToolApprovalView).set_state(new_state.tool_approval)
+        if self.state.tool_approval is not None and new_state.tool_approval is None:
+            self._prompt_view().focus_prompt()
         self._notify_action_view().set_state(new_state.notify_action)
         self._agent_context_stats_view().set_state(new_state.agent_context_stats)
         self._autocomplete_view().set_state(

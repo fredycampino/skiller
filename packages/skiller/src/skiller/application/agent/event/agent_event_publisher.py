@@ -11,6 +11,8 @@ from skiller.domain.agent.context.model import AgentContextEntry, AgentContextMe
 from skiller.domain.agent.llm.model import LLMGenerationMetrics
 from skiller.domain.event.event_agent_model import (
     AgentEventPayload,
+    ToolApprovalRequestedPayload,
+    ToolApprovalResolvedPayload,
 )
 from skiller.domain.event.event_model import RuntimeEventDraft
 from skiller.domain.event.runtime_event_store_port import RuntimeEventStorePort
@@ -87,6 +89,17 @@ class AgentEventPublisher:
                 entry=entry,
             ),
             config=config,
+        )
+
+    def emit_tool_approval(
+        self,
+        *,
+        run_id: str,
+        step_id: str,
+        payload: ToolApprovalRequestedPayload | ToolApprovalResolvedPayload,
+    ) -> None:
+        self.runtime_event_store.append_event(
+            self.draft_builder.tool_approval(run_id=run_id, step_id=step_id, payload=payload)
         )
 
     def emit_interrupted(

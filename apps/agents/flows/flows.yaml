@@ -33,6 +33,7 @@ steps:
     task: '{{output_value("ask_user").payload.text}}'
     tools:
       - shell
+      - oneshot
       - files
     max_turns: 50
     next: ask_user

@@ -154,6 +154,8 @@ class LogEventType(StrEnum):
     AGENT_ASSISTANT_MESSAGE = "AGENT_ASSISTANT_MESSAGE"
     AGENT_FINAL_ASSISTANT_MESSAGE = "AGENT_FINAL_ASSISTANT_MESSAGE"
     AGENT_TOOL_CALL = "AGENT_TOOL_CALL"
+    AGENT_TOOL_APPROVAL_REQUESTED = "AGENT_TOOL_APPROVAL_REQUESTED"
+    AGENT_TOOL_APPROVAL_RESOLVED = "AGENT_TOOL_APPROVAL_RESOLVED"
     AGENT_TOOL_RESULT = "AGENT_TOOL_RESULT"
     AGENT_INTERRUPTED = "AGENT_INTERRUPTED"
     AGENT_MAX_TURNS_EXHAUSTED = "AGENT_MAX_TURNS_EXHAUSTED"
@@ -305,6 +307,29 @@ class AgentToolCallPayload:
     args: dict[str, JsonValue]
 
 
+class ToolApprovalResolution(StrEnum):
+    APPROVED = "approved"
+    DENIED = "denied"
+
+
+@dataclass(frozen=True)
+class AgentToolApprovalRequestedPayload:
+    turn_id: str
+    tool_call_id: str
+    tool: str
+    approval_id: str
+    args: dict[str, JsonValue]
+
+
+@dataclass(frozen=True)
+class AgentToolApprovalResolvedPayload:
+    turn_id: str
+    tool_call_id: str
+    tool: str
+    approval_id: str
+    resolution: ToolApprovalResolution
+
+
 class AgentToolResultStatus(StrEnum):
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
@@ -357,6 +382,8 @@ LogEventPayload: TypeAlias = (
     | ActionDonePayload
     | AgentAssistantMessagePayload
     | AgentFinalAssistantMessagePayload
+    | AgentToolApprovalRequestedPayload
+    | AgentToolApprovalResolvedPayload
     | AgentToolCallPayload
     | AgentToolResultPayload
     | AgentLifecyclePayload

@@ -85,6 +85,9 @@ class ResponsesLiteMapper:
             "extra_body": {"client_metadata": client_metadata},
             "store": False,
             "tool_choice": "auto",
+            # Match the Codex client: Responses Lite disables parallel tool calls.
+            # https://github.com/openai/codex/pull/26487
+            # https://github.com/openai/codex/pull/38499
             "parallel_tool_calls": False,
             "reasoning": {
                 "effort": reasoning_effort,

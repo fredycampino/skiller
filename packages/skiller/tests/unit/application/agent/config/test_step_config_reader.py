@@ -11,6 +11,7 @@ from skiller.application.agent.config.step_config_reader import AgentStepConfigR
 from skiller.application.agent.tools.tool_manager import ToolManager
 from skiller.application.tools.notify import NotifyTool
 from skiller.application.tools.shell import ShellProcessTool
+from skiller.application.tools.shell.helper_tool import ShellHelperTool
 from skiller.domain.agent.config.validation import (
     AgentConfigValidation,
     AgentConfigValidationErrorCode,
@@ -27,7 +28,7 @@ pytestmark = pytest.mark.unit
 
 def test_agent_step_config_reader_reads_valid_step() -> None:
     notify_tool = NotifyTool()
-    shell_tool = ShellProcessTool()
+    shell_tool = ShellProcessTool(helper=ShellHelperTool())
     reader = AgentStepConfigReader(
         agent_config=FakeAgentConfigPort(
             agent_config(
@@ -182,7 +183,9 @@ def test_agent_step_config_reader_builds_tools_section_with_params() -> None:
         ),
         llm_provider_catalog=FakeLLMProviderCatalogPort(),
         run_store=_FakeRunStore(),
-        tool_manager=_FakeToolManager(definitions=(NotifyTool(), ShellProcessTool())),
+        tool_manager=_FakeToolManager(
+            definitions=(NotifyTool(), ShellProcessTool(helper=ShellHelperTool()))
+        ),
     )
 
     tools = reader.tool_manager.get_tool_definitions(["notify", "shell"])

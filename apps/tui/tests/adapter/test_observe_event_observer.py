@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 
@@ -13,9 +14,17 @@ from stui.adapter.events.cli_observe_frame import (
     CliObserveStartFrame,
     CliObserveStopFrame,
     CliObserveWaitFrame,
+    parse_cli_observe_frame,
 )
 from stui.adapter.events.observe_event_observer import ObserveEventObserver
-from stui.port.event_models import ErrorPayload, LogEvent, LogEventType
+from stui.port.event_models import (
+    AgentToolApprovalRequestedPayload,
+    AgentToolApprovalResolvedPayload,
+    ErrorPayload,
+    LogEvent,
+    LogEventType,
+    ToolApprovalResolution,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -366,3 +375,34 @@ def _event_frame(
             ),
         ),
     )
+
+
+@pytest.mark.parametrize("resolution", ["approved", "denied"])
+def test_observer_maps_approval_frames_and_continues_stream(resolution: str) -> None:
+    async def run() -> None:
+        common = {"turn_id": "t1", "tool_call_id": "c1", "tool": "oneshot", "approval_id": "a1"}
+        frames: list[CliObserveFrame] = [_start()]
+        for sequence, kind, details in [
+            (1, "AGENT_TOOL_APPROVAL_REQUESTED", {"args": {"command": "pwd"}}),
+            (2, "AGENT_TOOL_APPROVAL_RESOLVED", {"resolution": resolution}),
+        ]:
+            raw = _event_frame(sequence=sequence).model_dump(by_alias=True)
+            raw["event"].update(type=kind, payload={**common, **details})
+            frames.append(parse_cli_observe_frame(json.dumps(raw).encode()))
+        frames.append(_event_frame(sequence=3))
+        frames.append(CliObserveStopFrame(kind="stop", sequence=3, status="succeeded"))
+        source = FakeObserveSource([frames])
+        listener = FakeLogEventsListener()
+        observer = ObserveEventObserver(source=source)
+        observer.subscribe(run_id="run-1", listener=listener, after_sequence=None, tail=25)
+        await _wait_for(source.completed)
+        requested, resolved, following = listener.events
+        assert requested.payload == AgentToolApprovalRequestedPayload(
+            **common, args={"command": "pwd"}
+        )
+        assert resolved.payload == AgentToolApprovalResolvedPayload(
+            **common, resolution=ToolApprovalResolution(resolution)
+        )
+        assert following.event_type == LogEventType.STEP_STARTED
+
+    asyncio.run(run())

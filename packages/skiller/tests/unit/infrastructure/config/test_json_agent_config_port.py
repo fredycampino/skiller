@@ -6,6 +6,7 @@ import pytest
 from skiller.application.tools.files.config import FilesToolRuntimeConfig
 from skiller.application.tools.files.tool import FilesTool
 from skiller.application.tools.shell.config import ShellToolRuntimeConfig
+from skiller.application.tools.shell.helper_tool import ShellHelperTool
 from skiller.application.tools.shell.process_tool import ShellProcessTool
 from skiller.domain.agent.config.agent_config_port import AgentConfigProviderSource
 from skiller.domain.agent.config.model import AgentLLMSelection
@@ -208,7 +209,9 @@ def test_tools_paths_use_flow_directory_not_profile_directory(tmp_path, source) 
     env = {}
     port = JsonAgentConfigPort(
         config_path_global=global_path,
-        config_mapper=AgentConfigMapper(tools=(FilesTool(), ShellProcessTool())),
+        config_mapper=AgentConfigMapper(
+            tools=(FilesTool(), ShellProcessTool(helper=ShellHelperTool()))
+        ),
         env=env,
     )
     selected = profile if source == "local" else None

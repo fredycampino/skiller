@@ -1,6 +1,6 @@
 ---
 name: use-permission
-description: Configure Skiller agent profiles and tool permissions. Use when selecting a profile, changing model settings, or troubleshooting shell and file access.
+description: Configure Skiller agent profiles and tool permissions. Use when selecting a profile or troubleshooting shell and file access.
 ---
 
 # Agent Configuration and Tool Permissions
@@ -34,6 +34,10 @@ conventional local profile; the two are not combined. When `config.file` is
 omitted, the Runtime still uses `agent.json` beside the YAML if present, otherwise
 only the global file. This implicit local discovery is planned for deprecation;
 prefer explicit `config.file`. The global configuration remains supported.
+
+Do not use `AGENT_AGENT_CONFIG_FILE`; that process-wide override was removed.
+An `export` in a shell child does not change the Runtime environment used to
+resolve `config.file`.
 
 ## Configuration paths and templates
 
@@ -69,6 +73,20 @@ start at its effective `cwd`. The order of `allowed_paths` never selects `cwd`.
 Use an explicit permitted absolute `cwd` when the Runtime working directory is
 not allowed. Do not assume that tool-call arguments expand configuration templates.
 
+## One-time shell approval (`oneshot`)
+
+If `shell` denies a command or path and `oneshot` is available, you can call
+`oneshot` with the same command and working directory.
+
+The tool asks the user for permission to run the command once. It waits for
+the user's decision and runs the command only if approved.
+
+If the user denies the request and you cannot continue without the command,
+stop and ask the user how to proceed.
+
+**Be careful:** The command will run in the user's environment without the
+command or path restrictions imposed by `shell`.
+
 ## File permissions
 
 - `tools.files.read`: read access.
@@ -81,19 +99,13 @@ Relative `files.path` arguments in tool calls start at the Runtime working
 directory, not the flow or profile directory. Prefer concrete absolute paths
 when these locations differ.
 
-## Missing permissions and configuration writes
+## Missing permissions
 
-If no permitted alternative exists, ask the user to authorize a minimal change
-in the effective configuration. Identify the selected profile and the exact
-field/value needed; do not blindly edit a conventional `agent.json` that is not
-being used. If the tools section is inherited from global settings, explain
-whether the proposed change is global or a profile-specific override. Do not
-broaden permissions, disable the allowlist, or edit a profile to bypass a denial.
+For a one-time command, use `oneshot` if available. If the task repeatedly
+requires the same command or path, ask the user whether to add it to
+`tools.shell.allowed_commands` or `tools.shell.allowed_paths` as appropriate.
 
-Changing the model writes to the effective profile if that file contains `llm`;
-otherwise it writes to the global configuration. A write failure does not
-redirect the operation to a different file. A profile may be modified or
-replaced when authorized permissions allow it; it is not immutable.
-Do not use `AGENT_AGENT_CONFIG_FILE`; that process-wide override was removed.
-An `export` or environment assignment in a shell child does not change the
-Runtime parent's environment used to resolve `config.file`.
+Before editing permissions, identify the effective profile, the exact change,
+and whether it affects only that profile or all agents using global settings.
+Wait for explicit approval. Approval for a single execution does not authorize
+a configuration change. Never disable the allowlist to bypass a denial.

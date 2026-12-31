@@ -27,6 +27,7 @@ from skiller.application.runs.executor import RunExecutor
 from skiller.application.runs.models import RunRequest
 from skiller.application.runs.service import RunApplicationService
 from skiller.application.tools.shell import ShellProcessTool
+from skiller.application.tools.shell.helper_tool import ShellHelperTool
 from skiller.application.use_cases.execute.execute_agent_step import (
     ExecuteAgentStepUseCase,
 )
@@ -144,7 +145,7 @@ def _build_runtime(store: SqliteRunStorePort) -> RunApplicationService:
     skill_runner = FilesystemRunnerPort()
     flow_port = FilesystemFlowPort(mapper=FlowYamlMapper())
     mcp = DefaultMCP()
-    shell_tool = ShellProcessTool()
+    shell_tool = ShellProcessTool(helper=ShellHelperTool())
     agent_tool_manager = ToolManager(tools=[])
     tool_process_runner = DefaultToolProcessRunner()
     channel_sender = _FakeChannelSender()

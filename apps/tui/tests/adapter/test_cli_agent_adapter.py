@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import json
 import subprocess
 from dataclasses import dataclass, field
 
 import pytest
 
 from stui.adapter.cli_agent_adapter import CliAgentAdapter
-from stui.port.agent_port import AgentStatsStatus
+from stui.port.agent_port import AgentStatsStatus, ToolApprovalDecision
 from stui.port.run_port import CommandAckStatus
 
 pytestmark = pytest.mark.unit
@@ -163,3 +164,14 @@ def test_cli_agent_adapter_maps_agent_stats_error() -> None:
     assert result.run_id == "run-1234"
     assert result.agent_id == "support_agent"
     assert result.error == "Agent 'support_agent' has no attached context"
+
+
+@pytest.mark.parametrize("decision", list(ToolApprovalDecision))
+def test_tool_approval_requires_correlated_ack(decision: ToolApprovalDecision) -> None:
+    item = {"type": "tool_approval_decision", "approval_id": "a", "decision": decision.value}
+    ack = {"run_id": "run", "enqueued": True, "status": "ENQUEUED", "item": item}
+    invoker = FakeInvoker(subprocess.CompletedProcess([], 0, stdout=json.dumps(ack)))
+    adapter = CliAgentAdapter(invoker=invoker)
+    assert adapter.decide_tool_approval("run", "a", decision).status == CommandAckStatus.ACCEPTED
+    assert invoker.calls == [("tool", decision.value, "run", "a")]
+    assert adapter.decide_tool_approval("run", "other", decision).status == CommandAckStatus.ERROR

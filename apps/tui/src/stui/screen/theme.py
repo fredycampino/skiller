@@ -138,6 +138,7 @@ def build_textual_css(theme: TuiTheme = DEFAULT_TUI_THEME) -> str:
             background: {theme.color_background};
         }}
 
+        #tool-approval,
         #notify-action {{
             layout: vertical;
             height: auto;
@@ -187,6 +188,13 @@ def build_textual_css(theme: TuiTheme = DEFAULT_TUI_THEME) -> str:
             background: {theme.color_background};
         }}
 
+        #approval-scroll {{
+            height: auto;
+            max-height: 8;
+            margin-top: 1;
+        }}
+
+        #approval-actions,
         #notify-action-open-link-row {{
             height: auto;
             width: 100%;
@@ -194,12 +202,14 @@ def build_textual_css(theme: TuiTheme = DEFAULT_TUI_THEME) -> str:
             background: {theme.color_background};
         }}
 
+        #approval-spacer,
         #notify-action-button-spacer {{
             width: 1fr;
             height: 1;
             background: {theme.color_background};
         }}
 
+        #approval-deny,
         #notify-action-done {{
             width: auto;
             min-width: 0;
@@ -212,14 +222,17 @@ def build_textual_css(theme: TuiTheme = DEFAULT_TUI_THEME) -> str:
             pointer: pointer;
         }}
 
+        #approval-deny:hover,
         #notify-action-done:hover {{
             text-style: bold;
         }}
 
+        #approval-deny:focus,
         #notify-action-done:focus {{
             text-style: bold reverse;
         }}
 
+        #approval-allow,
         #notify-action-open-link {{
             width: auto;
             min-width: 0;
@@ -232,6 +245,7 @@ def build_textual_css(theme: TuiTheme = DEFAULT_TUI_THEME) -> str:
             pointer: pointer;
         }}
 
+        #approval-allow:hover,
         #notify-action-open-link:hover {{
             text-style: bold;
         }}
@@ -240,6 +254,7 @@ def build_textual_css(theme: TuiTheme = DEFAULT_TUI_THEME) -> str:
             color: {theme.color_text_secondary};
         }}
 
+        #approval-allow:focus,
         #notify-action-open-link:focus {{
             text-style: bold reverse;
         }}

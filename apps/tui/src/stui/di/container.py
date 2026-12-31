@@ -81,6 +81,7 @@ from stui.usecase.submit_waiting_input_use_case import (
 from stui.usecase.toggle_agent_stats_use_case import (
     ToggleAgentStatsUseCase,
 )
+from stui.usecase.tool_approval_use_case import DecideToolApprovalUseCase
 from stui.usecase.unsupported_input_use_case import UnsupportedInputUseCase
 from stui.viewmodel.console_screen_use_cases import ConsoleScreenUseCases
 from stui.viewmodel.console_screen_viewmodel import (
@@ -174,6 +175,7 @@ def build_tui_container(
             strings=strings,
         ),
         autocomplete=AutocompleteUseCase(strings=strings),
+        decide_tool_approval=DecideToolApprovalUseCase(agent_port=resolved_agent_port),
         interrupt_agent_turn=InterruptAgentTurnUseCase(
             agent_port=resolved_agent_port,
         ),

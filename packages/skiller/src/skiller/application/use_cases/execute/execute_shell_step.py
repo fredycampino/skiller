@@ -16,7 +16,12 @@ from skiller.domain.step.step_execution_result_model import (
     StepAdvance,
     StepExecutionStatus,
 )
-from skiller.domain.tool.tool_contract import ToolInput, ToolResult, ToolResultStatus
+from skiller.domain.tool.tool_contract import (
+    ToolInput,
+    ToolPolicyStatus,
+    ToolResult,
+    ToolResultStatus,
+)
 from skiller.domain.tool.tool_process_model import (
     ToolProcessCompleted,
     ToolProcessInterrupt,
@@ -74,7 +79,7 @@ class ExecuteShellStepUseCase(ToolProcessInterruptSignal):
             config=shell_config,
             request=shell_request,
         )
-        if not policy_result.ok:
+        if policy_result.status != ToolPolicyStatus.ALLOWED:
             raise ValueError(policy_result.error or f"Shell step '{step_id}' was blocked")
         if policy_result.request is None:
             raise ValueError(f"Shell step '{step_id}' policy returned no request")

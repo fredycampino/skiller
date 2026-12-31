@@ -154,19 +154,29 @@ class ProcessTool(Protocol[RequestT]):
     def result(self, output: ToolProcessOutput) -> ToolResult: ...
 
 
+class ToolPolicyStatus(str, Enum):
+    ALLOWED = "ALLOWED"
+    BLOCKED = "BLOCKED"
+    WAIT_APPROVAL = "WAIT_APPROVAL"
+
+
 @dataclass(frozen=True)
 class ToolPolicyResult(Generic[RequestT]):
-    ok: bool
+    status: ToolPolicyStatus
     request: RequestT | None = None
     error: str | None = None
 
     @classmethod
     def allowed(cls, request: RequestT) -> "ToolPolicyResult[RequestT]":
-        return cls(ok=True, request=request)
+        return cls(status=ToolPolicyStatus.ALLOWED, request=request)
 
     @classmethod
     def blocked(cls, error: str) -> "ToolPolicyResult[RequestT]":
-        return cls(ok=False, error=error)
+        return cls(status=ToolPolicyStatus.BLOCKED, error=error)
+
+    @classmethod
+    def wait_approval(cls, request: RequestT) -> "ToolPolicyResult[RequestT]":
+        return cls(status=ToolPolicyStatus.WAIT_APPROVAL, request=request)
 
 
 @runtime_checkable

@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from skiller.application.tools.shell import ShellProcessTool
+from skiller.application.tools.shell.helper_tool import ShellHelperTool
 from skiller.application.use_cases.execute.execute_shell_step import ExecuteShellStepUseCase
 from skiller.domain.run.run_context_model import RunContext
 from skiller.domain.run.run_model import RunStatus
@@ -134,7 +135,7 @@ def _build_use_case(
 ) -> ExecuteShellStepUseCase:
     return ExecuteShellStepUseCase(
         store=store or _FakeStore(),
-        shell_tool=ShellProcessTool(shell="/bin/bash"),
+        shell_tool=ShellProcessTool(helper=ShellHelperTool(shell="/bin/bash")),
         process_runner=process_runner or _FakeProcessRunner(),
         agent_steering_store=agent_steering_store or _FakeAgentSteeringStore(),
         flow_runner=flow_runner or _FakeFlowRunner(Path.cwd().resolve()),
@@ -585,7 +586,7 @@ PY
 
     use_case = ExecuteShellStepUseCase(
         store=_FakeStore(),
-        shell_tool=ShellProcessTool(shell="/bin/bash"),
+        shell_tool=ShellProcessTool(helper=ShellHelperTool(shell="/bin/bash")),
         process_runner=DefaultToolProcessRunner(),
         agent_steering_store=_FakeAgentSteeringStore(),
         flow_runner=_FakeFlowRunner(flow_dir),
@@ -623,7 +624,7 @@ def test_execute_shell_step_passes_structured_env_value_as_json(tmp_path: Path) 
     command = f'"{python_bin}" -c "import os; print(os.environ[\'EVENT\'])"'
     use_case = ExecuteShellStepUseCase(
         store=_FakeStore(),
-        shell_tool=ShellProcessTool(shell="/bin/bash"),
+        shell_tool=ShellProcessTool(helper=ShellHelperTool(shell="/bin/bash")),
         process_runner=DefaultToolProcessRunner(),
         agent_steering_store=_FakeAgentSteeringStore(),
         flow_runner=_FakeFlowRunner(flow_dir),

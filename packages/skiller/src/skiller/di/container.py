@@ -45,6 +45,9 @@ from skiller.application.runs.service import RunApplicationService
 from skiller.application.tools.files import FilesTool
 from skiller.application.tools.notify import NotifyTool
 from skiller.application.tools.shell import ShellProcessTool
+from skiller.application.tools.shell.approval_tool import ShellApprovalTool
+from skiller.application.tools.shell.helper_tool import ShellHelperTool
+from skiller.application.use_cases.agent.decide_tool_approval import DecideToolApprovalUseCase
 from skiller.application.use_cases.agent.get_agent_stats import GetAgentStatsUseCase
 from skiller.application.use_cases.agent.get_agent_tools import GetAgentToolsUseCase
 from skiller.application.use_cases.agent.interrupt_agent import InterruptAgentUseCase
@@ -246,11 +249,14 @@ def build_runtime_container(
     resolve_flow_use_case = ResolveFlowUseCase(
         home_path=Path.home(),
     )
-    shell_tool = ShellProcessTool()
+    shell_helper = ShellHelperTool()
+    shell_tool = ShellProcessTool(helper=shell_helper)
+    oneshot_tool = ShellApprovalTool(helper=shell_helper)
     notify_tool = NotifyTool()
     files_tool = FilesTool()
     agent_tools = (
         shell_tool,
+        oneshot_tool,
         notify_tool,
         files_tool,
     )
@@ -566,6 +572,9 @@ def build_runtime_container(
     )
     agent_service = AgentApplicationService(
         list_agent_usage_use_case=list_agent_usage_use_case,
+        decide_tool_approval_use_case=DecideToolApprovalUseCase(
+            store=store, steering=agent_steering_store
+        ),
         interrupt_agent_use_case=interrupt_agent_use_case,
         get_agent_stats_use_case=get_agent_stats_use_case,
         list_agent_context_use_case=list_agent_context_use_case,

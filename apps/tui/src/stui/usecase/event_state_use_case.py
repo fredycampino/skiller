@@ -16,6 +16,7 @@ from stui.port.event_models import (
 from stui.port.session_store_port import SessionStorePort
 from stui.usecase.event_transcript_mapper import EventTranscriptMapper
 from stui.usecase.run_event_context import RunEventContext, RunStatus
+from stui.usecase.tool_approval_use_case import pending_approval
 from stui.viewmodel.console_screen_state import (
     ConsoleScreenState,
     PromptMode,
@@ -44,6 +45,7 @@ class EventStateUseCase:
         if not events:
             return EventStateResult(state=state)
 
+        state.tool_approval = pending_approval(events, state.tool_approval)
         transcript_items = self.transcript_mapper.to_transcript(events)
         state.transcript.items = transcript_items
         self._project_event(
@@ -91,6 +93,8 @@ class EventStateUseCase:
             LogEventType.AGENT_ASSISTANT_MESSAGE,
             LogEventType.AGENT_FINAL_ASSISTANT_MESSAGE,
             LogEventType.AGENT_TOOL_CALL,
+            LogEventType.AGENT_TOOL_APPROVAL_REQUESTED,
+            LogEventType.AGENT_TOOL_APPROVAL_RESOLVED,
             LogEventType.AGENT_TOOL_RESULT,
             LogEventType.AGENT_MAX_TURNS_EXHAUSTED,
             LogEventType.AGENT_CONTEXT_COMPACTED,

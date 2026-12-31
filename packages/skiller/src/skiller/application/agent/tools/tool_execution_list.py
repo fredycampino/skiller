@@ -1,6 +1,7 @@
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from uuid import uuid4
 
 from skiller.application.agent.tools.tool_execution_list_model import (
     ToolExecution,
@@ -11,7 +12,14 @@ from skiller.application.agent.tools.tool_manager import (
     ToolCallRequest,
     ToolManager,
 )
-from skiller.domain.tool.tool_contract import ProcessTool, ToolResult, ToolResultStatus
+from skiller.domain.event.event_agent_model import ToolApprovalResolution
+from skiller.domain.run.steering_model import SteeringToolApprovalDecision, ToolApprovalDecision
+from skiller.domain.tool.tool_contract import (
+    ProcessTool,
+    ToolPolicyStatus,
+    ToolResult,
+    ToolResultStatus,
+)
 from skiller.domain.tool.tool_execution_model import (
     ToolExecutionRequest,
     ToolExecutionResult,
@@ -27,7 +35,14 @@ from skiller.domain.tool.tool_process_port import ToolProcessPort
 
 
 class ToolExecutionList:
-    def __init__(self, process_runner: ToolProcessPort, tool_manager: ToolManager) -> None:
+    def __init__(
+        self,
+        process_runner: ToolProcessPort,
+        tool_manager: ToolManager,
+        *,
+        on_resolved: Callable[[ToolExecution, ToolApprovalResolution], None],
+    ) -> None:
+        self.on_resolved = on_resolved
         self.process_runner = process_runner
         self.tool_manager = tool_manager
         self.items: list[ToolExecution] = []
@@ -41,7 +56,7 @@ class ToolExecutionList:
         request: ToolExecutionRequest,
         on_error: Callable[[ToolExecution], None],
     ) -> bool:
-        if any(item.status == ToolExecutionState.RUNNING for item in self.items):
+        if self.has_pending():
             raise ValueError("Cannot reset executions while tools are running")
         self._idle.clear()
         self._completed.clear()
@@ -68,8 +83,40 @@ class ToolExecutionList:
         if prepared is None:
             raise ValueError("Execution has no prepared tool")
 
+        if prepared.policy_status == ToolPolicyStatus.WAIT_APPROVAL:
+            execution.status = ToolExecutionState.WAIT_APPROVAL
+            execution.approval_id = uuid4().hex
         on_run(execution)
         self._idle.popleft()
+        if execution.status != ToolExecutionState.WAIT_APPROVAL:
+            self._start_execution(execution, prepared)
+
+    def has_pending_approvals(self) -> bool:
+        return any(item.status == ToolExecutionState.WAIT_APPROVAL for item in self.items)
+
+    def approvals(self, decisions: Iterable[SteeringToolApprovalDecision]) -> None:
+        pending = {
+            item.approval_id: item
+            for item in self.items
+            if item.status == ToolExecutionState.WAIT_APPROVAL
+        }
+        for decision in decisions:
+            execution = pending.pop(decision.approval_id, None)
+            if execution is None:
+                continue
+            prepared = execution.prepared
+            if prepared is None:
+                raise ValueError("Execution has no prepared tool")
+            if decision.decision == ToolApprovalDecision.APPROVE:
+                self.on_resolved(execution, ToolApprovalResolution.APPROVED)
+                self._start_execution(execution, prepared)
+            else:
+                self.on_resolved(execution, ToolApprovalResolution.DENIED)
+                execution.fail("approval_denied", "Tool execution denied by user")
+                self._completed.append(execution)
+            execution.approval_id = None
+
+    def _start_execution(self, execution: ToolExecution, prepared: PreparedTool) -> None:
         if isinstance(prepared.tool, ProcessTool):
             self._run_process(execution, prepared)
         else:
@@ -102,9 +149,10 @@ class ToolExecutionList:
         execution.status = ToolExecutionState.RUNNING
 
     def has_pending(self) -> bool:
-        """Running processes or results awaiting delivery, excluding idle calls."""
+        """Pending approvals, active processes or results awaiting delivery."""
         return bool(self._completed) or any(
-            item.status == ToolExecutionState.RUNNING for item in self.items
+            item.status in {ToolExecutionState.WAIT_APPROVAL, ToolExecutionState.RUNNING}
+            for item in self.items
         )
 
     def update(self, on_complete: Callable[[ToolExecution], None]) -> None:
@@ -151,9 +199,12 @@ class ToolExecutionList:
         self._idle.clear()
         self.items = [item for item in self.items if item.status != ToolExecutionState.IDLE]
         for execution in self.items:
-            if execution.status != ToolExecutionState.RUNNING:
+            if execution.status == ToolExecutionState.WAIT_APPROVAL:
+                execution.approval_id = None
+            elif execution.status == ToolExecutionState.RUNNING:
+                self.process_runner.terminate(execution.process)
+            else:
                 continue
-            self.process_runner.terminate(execution.process)
             execution.complete(
                 ToolResult(
                     name=execution.call.prepare_result.tool_name,

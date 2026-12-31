@@ -118,6 +118,11 @@ class RuntimeController:
         result = self.run_service.resume_run(run_id.strip())
         return self.run_mapper.to_resume_dict(result)
 
+    def decide_tool_approval(self, run_id: str, approval_id: str, decision: str) -> dict[str, Any]:
+        request = self.agent_mapper.to_tool_approval_input(run_id, approval_id, decision)
+        result = self.agent_service.decide_tool_approval(request)
+        return self.agent_mapper.to_tool_approval_dict(result)
+
     def interrupt_agent(self, run_id: str) -> dict[str, Any]:
         request = self.agent_mapper.to_interrupt_input(run_id)
         result = self.agent_service.interrupt_agent(request)

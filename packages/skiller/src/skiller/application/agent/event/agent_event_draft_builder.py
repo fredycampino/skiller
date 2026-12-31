@@ -14,6 +14,8 @@ from skiller.domain.event.event_agent_model import (
     AgentMessageEventBody,
     AgentToolCallEventBody,
     AgentToolResultEventBody,
+    ToolApprovalRequestedPayload,
+    ToolApprovalResolvedPayload,
 )
 from skiller.domain.event.event_model import RuntimeEventDraft, RuntimeEventType
 
@@ -137,6 +139,22 @@ class AgentEventDraftBuilder:
                     error=entry.payload.error,
                 ),
             ),
+        )
+
+    def tool_approval(
+        self,
+        *,
+        run_id: str,
+        step_id: str,
+        payload: ToolApprovalRequestedPayload | ToolApprovalResolvedPayload,
+    ) -> RuntimeEventDraft:
+        event_type = (
+            RuntimeEventType.AGENT_TOOL_APPROVAL_REQUESTED
+            if isinstance(payload, ToolApprovalRequestedPayload)
+            else RuntimeEventType.AGENT_TOOL_APPROVAL_RESOLVED
+        )
+        return RuntimeEventDraft(
+            run_id=run_id, step_id=step_id, step_type="agent", type=event_type, payload=payload
         )
 
     def interrupted(

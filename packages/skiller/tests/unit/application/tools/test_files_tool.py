@@ -11,7 +11,7 @@ from skiller.application.tools.files import (
     FilesToolRequest,
     FilesToolRuntimeConfig,
 )
-from skiller.domain.tool.tool_contract import ToolInput, ToolResultStatus
+from skiller.domain.tool.tool_contract import ToolInput, ToolPolicyStatus, ToolResultStatus
 
 pytestmark = pytest.mark.unit
 
@@ -215,7 +215,7 @@ def test_files_tool_policy_allows_path_inside_root(tmp_path) -> None:
         ),
     )
 
-    assert result.ok is True
+    assert result.status == ToolPolicyStatus.ALLOWED
     assert result.request is not None
     assert result.request.effective_path == str(root / "notes.txt")
 
@@ -236,7 +236,7 @@ def test_files_tool_policy_blocks_path_outside_root(tmp_path) -> None:
         ),
     )
 
-    assert result.ok is False
+    assert result.status == ToolPolicyStatus.BLOCKED
     assert result.error == (
         f"files path '{tmp_path / 'outside.txt'}' is outside allowed directories"
     )

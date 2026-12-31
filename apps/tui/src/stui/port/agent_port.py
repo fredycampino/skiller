@@ -41,7 +41,16 @@ class AgentStatsResult:
     error: str = ""
 
 
+class ToolApprovalDecision(StrEnum):
+    APPROVE = "approve"
+    DENY = "deny"
+
+
 class AgentPort(Protocol):
+    def decide_tool_approval(
+        self, run_id: str, approval_id: str, decision: ToolApprovalDecision
+    ) -> CommandAck: ...
+
     def interrupt(self, run_id: str) -> CommandAck: ...
 
     def stats(self, *, run_id: str, agent_id: str) -> AgentStatsResult: ...

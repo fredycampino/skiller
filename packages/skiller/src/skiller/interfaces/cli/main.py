@@ -640,6 +640,11 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(result, indent=2))
         return 0 if result["resume_status"] == "RESUMED" else 1
 
+    if args.command == "tool":
+        result = controller.decide_tool_approval(args.run_id, args.approval_id, args.tool_command)
+        print(json.dumps(result, indent=2))
+        return 0 if result["enqueued"] else 1
+
     if args.command == "agent" and args.agent_command == "interrupt":
         result = controller.interrupt_agent(args.run_id)
         print(json.dumps(result, indent=2))

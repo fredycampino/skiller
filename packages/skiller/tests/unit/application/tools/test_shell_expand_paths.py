@@ -3,22 +3,24 @@ from pathlib import Path
 import pytest
 
 from skiller.application.tools.shell.config import ShellToolRuntimeConfig
+from skiller.application.tools.shell.helper_tool import ShellHelperTool
 from skiller.application.tools.shell.models import ShellToolRequest
 from skiller.application.tools.shell.policy import ShellCommandPolicy
 from skiller.application.tools.shell.process_tool import ShellProcessTool
+from skiller.domain.tool.tool_contract import ToolPolicyStatus
 
 pytestmark = pytest.mark.unit
 
 
 @pytest.mark.parametrize("enabled", [True, False])
 def test_expand_paths_configuration(tmp_path: Path, enabled: bool) -> None:
-    tool = ShellProcessTool()
+    tool = ShellProcessTool(helper=ShellHelperTool())
     config = tool.to_runtime_config(raw={"expand_paths": enabled}, base_path=tmp_path)
     assert config.expand_paths is enabled
 
 
 def test_expand_paths_defaults_to_true_and_requires_boolean(tmp_path: Path) -> None:
-    tool = ShellProcessTool()
+    tool = ShellProcessTool(helper=ShellHelperTool())
     assert tool.to_runtime_config(raw={}, base_path=tmp_path).expand_paths is True
     with pytest.raises(ValueError, match="expand_paths.*boolean"):
         tool.to_runtime_config(raw={"expand_paths": "false"}, base_path=tmp_path)
@@ -26,7 +28,7 @@ def test_expand_paths_defaults_to_true_and_requires_boolean(tmp_path: Path) -> N
 
 @pytest.mark.parametrize("enabled", [True, False])
 def test_expand_paths_controls_validation_not_execution(tmp_path: Path, enabled: bool) -> None:
-    tool = ShellProcessTool(shell="/bin/bash")
+    tool = ShellProcessTool(helper=ShellHelperTool(shell="/bin/bash"))
     config = ShellToolRuntimeConfig(
         definition=ShellProcessTool, allowed_paths=(tmp_path,), expand_paths=enabled
     )
@@ -36,10 +38,10 @@ def test_expand_paths_controls_validation_not_execution(tmp_path: Path, enabled:
     )
     result = tool.policy(config=config, request=request)
     if enabled:
-        assert not result.ok
+        assert result.status == ToolPolicyStatus.BLOCKED
         assert "escapes allowed_paths" in result.error
         return
-    assert result.ok
+    assert result.status == ToolPolicyStatus.ALLOWED
     assert result.request is not None
     process = tool.call(config=config, request=result.request)
     assert process.command[-1] == command

@@ -20,6 +20,8 @@ from stui.port.event_models import (
     AgentLifecyclePayload,
     AgentOutputValue,
     AgentStopReason,
+    AgentToolApprovalRequestedPayload,
+    AgentToolApprovalResolvedPayload,
     AgentToolCallPayload,
     AgentToolResultPayload,
     AgentToolResultStatus,
@@ -49,6 +51,7 @@ from stui.port.event_models import (
     StepErrorPayload,
     StepStartedPayload,
     StepSuccessPayload,
+    ToolApprovalResolution,
     WaitChannelOutputValue,
     WaitInputOutputValue,
     WaitWebhookOutputValue,
@@ -341,6 +344,23 @@ class AgentToolCallModel(BaseModel):
     args: JsonObject
 
 
+class AgentToolApprovalModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    turn_id: str
+    tool_call_id: str
+    tool: str
+    approval_id: str = Field(min_length=1)
+
+
+class AgentToolApprovalRequestedModel(AgentToolApprovalModel):
+    args: JsonObject
+
+
+class AgentToolApprovalResolvedModel(AgentToolApprovalModel):
+    resolution: ToolApprovalResolution
+
+
 class AgentToolResultModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -499,6 +519,26 @@ class LogEventMapper:
                 tool_call_id=model.tool_call_id,
                 tool=model.tool,
                 args=model.args,
+            )
+
+        if event_type == LogEventType.AGENT_TOOL_APPROVAL_REQUESTED:
+            model = _validate_model(AgentToolApprovalRequestedModel, payload, "payload")
+            return AgentToolApprovalRequestedPayload(
+                turn_id=model.turn_id,
+                tool_call_id=model.tool_call_id,
+                tool=model.tool,
+                approval_id=model.approval_id,
+                args=model.args,
+            )
+
+        if event_type == LogEventType.AGENT_TOOL_APPROVAL_RESOLVED:
+            model = _validate_model(AgentToolApprovalResolvedModel, payload, "payload")
+            return AgentToolApprovalResolvedPayload(
+                turn_id=model.turn_id,
+                tool_call_id=model.tool_call_id,
+                tool=model.tool,
+                approval_id=model.approval_id,
+                resolution=model.resolution,
             )
 
         if event_type == LogEventType.AGENT_TOOL_RESULT:

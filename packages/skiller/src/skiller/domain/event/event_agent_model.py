@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any, Literal, TypeAlias
 
 from skiller.domain.agent.context.model import AgentContextMetrics
@@ -40,9 +41,7 @@ class AgentToolResultEventBody:
 
 
 AgentEventBody: TypeAlias = (
-    AgentMessageEventBody
-    | AgentToolCallEventBody
-    | AgentToolResultEventBody
+    AgentMessageEventBody | AgentToolCallEventBody | AgentToolResultEventBody
 )
 
 
@@ -69,3 +68,26 @@ class AgentContextCompactedPayload:
     estimated_request_compacted_tokens: int
     target_tokens: int
     window_tokens: int
+
+
+class ToolApprovalResolution(str, Enum):
+    APPROVED = "approved"
+    DENIED = "denied"
+
+
+@dataclass(frozen=True)
+class ToolApprovalRequestedPayload:
+    turn_id: str
+    tool_call_id: str
+    tool: str
+    approval_id: str
+    args: dict[str, object]
+
+
+@dataclass(frozen=True)
+class ToolApprovalResolvedPayload:
+    turn_id: str
+    tool_call_id: str
+    tool: str
+    approval_id: str
+    resolution: ToolApprovalResolution

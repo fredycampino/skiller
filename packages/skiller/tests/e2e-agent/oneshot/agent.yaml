@@ -1,0 +1,23 @@
+name: agent_oneshot_e2e
+description: "Minimal CLI e2e for oneshot approval"
+version: "0.1"
+start: ask_user
+
+inputs: {}
+
+steps:
+  - wait_input: ask_user
+    prompt: "Write a task"
+    next: run_command
+
+  - agent: run_command
+    config:
+      file: "./oneshot.agent.json"
+    system: |
+      Execute the requested command exactly once using the available tool.
+      Pass only the command argument. Return only stdout after execution.
+    task: '{{output_value("ask_user").payload.text}}'
+    tools:
+      - oneshot
+    max_turns: 2
+    max_tool_calls: 1

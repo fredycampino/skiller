@@ -21,6 +21,9 @@ from skiller.domain.event.event_agent_model import (
     AgentMessageEventBody,
     AgentToolCallEventBody,
     AgentToolResultEventBody,
+    ToolApprovalRequestedPayload,
+    ToolApprovalResolution,
+    ToolApprovalResolvedPayload,
 )
 
 
@@ -40,6 +43,8 @@ class RuntimeEventType(StrEnum):
     AGENT_FINAL_ASSISTANT_MESSAGE = "AGENT_FINAL_ASSISTANT_MESSAGE"
     AGENT_TOOL_CALL = "AGENT_TOOL_CALL"
     AGENT_TOOL_RESULT = "AGENT_TOOL_RESULT"
+    AGENT_TOOL_APPROVAL_REQUESTED = "AGENT_TOOL_APPROVAL_REQUESTED"
+    AGENT_TOOL_APPROVAL_RESOLVED = "AGENT_TOOL_APPROVAL_RESOLVED"
     AGENT_INTERRUPTED = "AGENT_INTERRUPTED"
     AGENT_MAX_TURNS_EXHAUSTED = "AGENT_MAX_TURNS_EXHAUSTED"
     AGENT_CONTEXT_COMPACTED = "AGENT_CONTEXT_COMPACTED"
@@ -126,6 +131,8 @@ RuntimeEventPayload: TypeAlias = (
     | StepErrorPayload
     | ActionDonePayload
     | AgentEventPayload
+    | ToolApprovalRequestedPayload
+    | ToolApprovalResolvedPayload
     | AgentLifecyclePayload
     | AgentContextCompactedPayload
     | InputReceivedPayload
@@ -335,6 +342,23 @@ def runtime_event_payload_from_dict(
     if event_type == RuntimeEventType.INPUT_RECEIVED:
         return InputReceivedPayload(
             payload=_dict_value(value.get("payload")),
+        )
+
+    if event_type == RuntimeEventType.AGENT_TOOL_APPROVAL_REQUESTED:
+        return ToolApprovalRequestedPayload(
+            turn_id=value["turn_id"],
+            tool_call_id=value["tool_call_id"],
+            tool=value["tool"],
+            approval_id=value["approval_id"],
+            args=value["args"],
+        )
+    if event_type == RuntimeEventType.AGENT_TOOL_APPROVAL_RESOLVED:
+        return ToolApprovalResolvedPayload(
+            turn_id=value["turn_id"],
+            tool_call_id=value["tool_call_id"],
+            tool=value["tool"],
+            approval_id=value["approval_id"],
+            resolution=ToolApprovalResolution(value["resolution"]),
         )
 
     if event_type == RuntimeEventType.AGENT_CONTEXT_COMPACTED:

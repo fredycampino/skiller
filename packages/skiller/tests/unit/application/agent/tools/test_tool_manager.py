@@ -12,6 +12,7 @@ from skiller.application.agent.tools.tool_manager_model import AgentToolRequest
 from skiller.application.tools.notify import NotifyToolRequest
 from skiller.application.tools.shell import ShellProcessTool, ShellToolRequest
 from skiller.application.tools.shell.config import ShellToolRuntimeConfig
+from skiller.application.tools.shell.helper_tool import ShellHelperTool
 from skiller.domain.agent.llm.model import LLMToolCall, LLMToolCallFunction
 from skiller.domain.tool.tool_contract import (
     ToolDefinition,
@@ -151,7 +152,7 @@ def test_router_prepares_allowed_tool_without_executing_it() -> None:
 
 
 def test_router_prepares_process_tool_without_run_method() -> None:
-    shell_tool = ShellProcessTool(shell="/bin/bash")
+    shell_tool = ShellProcessTool(helper=ShellHelperTool(shell="/bin/bash"))
     router = ToolManager([shell_tool])
 
     result = router.prepare(
@@ -208,7 +209,7 @@ def test_router_prepare_rejects_tool_outside_allowlist() -> None:
 
 
 def test_router_prepare_rejects_policy_blocked_tool() -> None:
-    shell_tool = ShellProcessTool(shell="/bin/bash")
+    shell_tool = ShellProcessTool(helper=ShellHelperTool(shell="/bin/bash"))
     router = ToolManager([shell_tool])
 
     result = router.prepare(

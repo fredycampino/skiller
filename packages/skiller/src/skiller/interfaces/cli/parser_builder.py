@@ -101,6 +101,15 @@ class CliParserBuilder:
         worker_resume_parser = worker_sub.add_parser("resume", help="Resume a WAITING run")
         worker_resume_parser.add_argument("run_id")
 
+        tool_parser = sub.add_parser("tool", help="Respond to tool approval requests")
+        tool_sub = tool_parser.add_subparsers(dest="tool_command", required=True)
+        for decision in ("approve", "deny"):
+            decision_parser = tool_sub.add_parser(
+                decision, help=f"{decision.capitalize()} a single tool call"
+            )
+            decision_parser.add_argument("run_id")
+            decision_parser.add_argument("approval_id")
+
         agent_parser = sub.add_parser("agent", help="Agent control operations")
         agent_sub = agent_parser.add_subparsers(dest="agent_command", required=True)
         agent_interrupt_parser = agent_sub.add_parser(

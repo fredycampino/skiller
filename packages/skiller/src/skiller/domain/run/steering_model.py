@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any, ClassVar
 
 
@@ -36,11 +37,38 @@ class SteeringAgentMessage:
         }
 
 
-SteeringItem = SteeringAgentInterrupt | SteeringStepInterrupt | SteeringAgentMessage
+class ToolApprovalDecision(str, Enum):
+    APPROVE = "approve"
+    DENY = "deny"
+
+
+@dataclass(frozen=True)
+class SteeringToolApprovalDecision:
+    approval_id: str
+    decision: ToolApprovalDecision
+    type: ClassVar[str] = "tool_approval_decision"
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.approval_id, str) or not self.approval_id.strip():
+            raise ValueError("tool approval requires a non-empty approval_id")
+        if not isinstance(self.decision, ToolApprovalDecision):
+            raise ValueError("invalid tool approval decision")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"type": self.type, "approval_id": self.approval_id, "decision": self.decision.value}
+
+
+SteeringItem = (
+    SteeringAgentInterrupt
+    | SteeringStepInterrupt
+    | SteeringAgentMessage
+    | SteeringToolApprovalDecision
+)
 SteeringItemType = (
     type[SteeringAgentInterrupt]
     | type[SteeringStepInterrupt]
     | type[SteeringAgentMessage]
+    | type[SteeringToolApprovalDecision]
 )
 
 
@@ -56,6 +84,11 @@ def steering_item_from_dict(data: dict[str, Any]) -> SteeringItem:
     if raw_type == SteeringAgentMessage.type:
         return SteeringAgentMessage(text=_text_from_dict(data))
 
+    if raw_type == SteeringToolApprovalDecision.type:
+        return SteeringToolApprovalDecision(
+            approval_id=data.get("approval_id", ""),
+            decision=ToolApprovalDecision(data.get("decision")),
+        )
     return _legacy_steering_item_from_dict(data)
 
 

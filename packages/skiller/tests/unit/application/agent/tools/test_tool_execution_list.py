@@ -1,3 +1,4 @@
+from dataclasses import replace
 from unittest.mock import Mock
 
 import pytest
@@ -13,7 +14,13 @@ from skiller.application.agent.tools.tool_manager import (
     ToolPrepareFailure,
     ToolPrepareResult,
 )
-from skiller.domain.tool.tool_contract import ProcessTool, ToolResult, ToolResultStatus
+from skiller.domain.run.steering_model import SteeringToolApprovalDecision, ToolApprovalDecision
+from skiller.domain.tool.tool_contract import (
+    ProcessTool,
+    ToolPolicyStatus,
+    ToolResult,
+    ToolResultStatus,
+)
 from skiller.domain.tool.tool_execution_model import ToolExecutionStatus
 from skiller.domain.tool.tool_process_model import (
     ToolProcessCompleted,
@@ -48,7 +55,7 @@ def _batch(*calls):
 
 @pytest.fixture
 def executions():
-    return ToolExecutionList(Mock(spec=ToolProcessPort), Mock(spec=ToolManager))
+    return ToolExecutionList(Mock(spec=ToolProcessPort), Mock(spec=ToolManager), on_resolved=Mock())
 
 
 @pytest.fixture
@@ -350,3 +357,24 @@ def test_cancel_delivers_pending_direct_result_and_signals_turn_interrupt(execut
     assert results.executed_count() == 1
     assert results.is_interrupted()
     executions.process_runner.terminate.assert_not_called()
+
+
+def test_approvals_route_by_id_and_only_first_decision_counts(executions, shell):
+    prepared = replace(shell, policy_status=ToolPolicyStatus.WAIT_APPROVAL)
+    executions.build([_call("a", prepared), _call("b", prepared)], request=Mock(), on_error=Mock())
+    executions.run_next(Mock())
+    executions.run_next(Mock())
+    first, second = executions.items
+    assert first.approval_id != second.approval_id
+    assert executions.has_pending()
+    shell.tool.call.assert_not_called()
+    approve = SteeringToolApprovalDecision(second.approval_id, ToolApprovalDecision.APPROVE)
+    executions.approvals([approve, approve])
+    assert first.status == ToolExecutionState.WAIT_APPROVAL
+    assert second.status == ToolExecutionState.RUNNING
+    deny = SteeringToolApprovalDecision(first.approval_id, ToolApprovalDecision.DENY)
+    executions.approvals([deny, replace(deny, decision=ToolApprovalDecision.APPROVE), approve])
+    assert first.tool_result.status == ToolResultStatus.FAILED
+    assert not executions.has_pending_approvals()
+    executions.process_runner.popen.assert_called_once()
+    assert executions.on_resolved.call_count == 2

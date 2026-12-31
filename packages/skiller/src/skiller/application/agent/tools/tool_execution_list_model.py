@@ -17,6 +17,7 @@ from skiller.domain.tool.tool_process_model import ToolProcessHandle
 
 class ToolExecutionState(str, Enum):
     IDLE = "idle"
+    WAIT_APPROVAL = "wait_approval"
     RUNNING = "running"
     EXECUTED = "executed"
 
@@ -28,6 +29,7 @@ class ToolExecution:
     status: ToolExecutionState = ToolExecutionState.IDLE
     result: ToolExecutionResult | None = None
     tool_result: ToolResult | None = None
+    approval_id: str | None = None
     process: ToolProcessHandle | None = None
     deadline: float | None = None
     timeout: int | float | None = None

@@ -2,6 +2,7 @@ import pytest
 
 from skiller.application.agent.prompt.prompt_builder import AgentPromptBuilder
 from skiller.application.tools.shell import ShellProcessTool
+from skiller.application.tools.shell.helper_tool import ShellHelperTool
 from skiller.domain.agent.context.model import AgentContextEntry, AgentContextEntryType
 from skiller.domain.agent.llm.model import (
     LLMAssistantMessage,
@@ -489,7 +490,7 @@ def test_agent_prompt_builder_returns_bedrock_request() -> None:
 
 def test_agent_prompt_builder_adds_tools_to_request() -> None:
     builder = AgentPromptBuilder()
-    tool = ShellProcessTool()
+    tool = ShellProcessTool(helper=ShellHelperTool())
 
     request = builder.build_request(
         provider=_provider(),

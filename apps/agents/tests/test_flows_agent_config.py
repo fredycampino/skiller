@@ -5,12 +5,13 @@ import pytest
 import yaml
 
 from skiller.application.tools.files import FilesAction, FilesTool, FilesToolRequest
+from skiller.domain.tool.tool_contract import ToolPolicyStatus
 from skiller.infrastructure.config.agent_config_schema import (
     DEFAULT_AGENT_LOOP_MAX_TOOL_CALLS,
 )
 
 
-def test_flows_agent_uses_shell_and_files() -> None:
+def test_flows_agent_uses_shell_oneshot_and_files() -> None:
     agent_path = Path("apps/agents/flows/flows.yaml")
     agent = yaml.safe_load(agent_path.read_text(encoding="utf-8"))
 
@@ -20,6 +21,7 @@ def test_flows_agent_uses_shell_and_files() -> None:
     assert agent_step["system"] == {"file": "./system.md"}
     assert agent_step["tools"] == [
         "shell",
+        "oneshot",
         "files",
     ]
     assert agent_step["next"] == "ask_user"
@@ -122,10 +124,10 @@ def test_flows_files_config_resolves_workspace_when_flow_is_installed(
         ),
     )
 
-    assert workspace_write.ok is True
+    assert workspace_write.status == ToolPolicyStatus.ALLOWED
     assert workspace_write.request is not None
     assert workspace_write.request.effective_path == str(workspace / "todo" / "issue.md")
-    assert installed_write.ok is False
+    assert installed_write.status == ToolPolicyStatus.BLOCKED
 
 
 def test_flows_agent_waits_for_the_next_task() -> None:

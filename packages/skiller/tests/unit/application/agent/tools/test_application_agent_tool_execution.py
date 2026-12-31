@@ -30,6 +30,7 @@ from skiller.application.agent.tools.tool_manager import (
 from skiller.application.tools.notify import NotifyTool
 from skiller.application.tools.shell import ShellProcessTool
 from skiller.application.tools.shell.config import ShellToolRuntimeConfig
+from skiller.application.tools.shell.helper_tool import ShellHelperTool
 from skiller.domain.agent.config.model import (
     AgentEventOutputConfig,
     AgentEventOutputTruncateConfig,
@@ -58,15 +59,23 @@ from skiller.domain.agent.llm.model import (
 from skiller.domain.agent.llm.provider_catalog import LLMModelDefinition
 from skiller.domain.agent.run.identity import AgentContext
 from skiller.domain.agent.run.loop import AgentLoop
-from skiller.domain.event.event_model import RuntimeEventType
+from skiller.domain.event.event_model import (
+    RuntimeEventType,
+    runtime_event_payload_from_dict,
+    runtime_event_payload_to_dict,
+)
 from skiller.domain.event.runtime_event_store_port import RuntimeEventStorePort
 from skiller.domain.run.run_model import RunAgent
 from skiller.domain.run.steering_model import (
     SteeringAgentInterrupt,
     SteeringItem,
     SteeringItemType,
+    SteeringToolApprovalDecision,
+    ToolApprovalDecision,
+    steering_item_from_dict,
 )
 from skiller.domain.tool.tool_contract import (
+    ToolPolicyResult,
     ToolResult,
     ToolResultStatus,
     ToolRuntimeConfigs,
@@ -659,7 +668,7 @@ def _build_executor(
         tool_manager=tool_manager
         or ToolManager(
             tools=[
-                ShellProcessTool(shell="/bin/bash"),
+                ShellProcessTool(helper=ShellHelperTool(shell="/bin/bash")),
                 NotifyTool(),
             ],
         ),
@@ -1185,3 +1194,77 @@ def test_concurrent_process_calls_start_before_collecting_and_keep_result_ids() 
         "call-2",
         "call-0",
     ]
+
+
+@pytest.mark.parametrize("resolution", ["approved", "denied", "interrupted"])
+def test_approval_gates_process_and_emits_correlated_events(monkeypatch, resolution):
+    runner = _FakeProcessRunner()
+    context = _FakeAgentContextStore()
+    store = _FakeRuntimeEventStore()
+    steering = _FakeSteering()
+    monkeypatch.setattr(
+        ShellProcessTool,
+        "policy",
+        lambda self, *, config, request: ToolPolicyResult.wait_approval(request),
+    )
+    executor = _build_executor(
+        context_store=context, process_runner=runner, steering=steering, runtime_event_store=store
+    )
+    original_pop = steering.pop
+    polls = 0
+
+    def respond(run_id, item_type):
+        nonlocal polls
+        if item_type is SteeringAgentInterrupt:
+            if resolution == "interrupted":
+                return [SteeringAgentInterrupt()]
+            return original_pop(run_id, item_type)
+        assert item_type is SteeringToolApprovalDecision
+        polls += 1
+        assert polls <= 2
+        assert not runner.requests
+        event = store.calls[-1]["event"]
+        assert event.type == RuntimeEventType.AGENT_TOOL_APPROVAL_REQUESTED
+        assert event.payload.args == {"command": "pwd"}
+        decision = (
+            ToolApprovalDecision.APPROVE if resolution == "approved" else ToolApprovalDecision.DENY
+        )
+        approval_id = "stale" if polls == 1 else event.payload.approval_id
+        item = SteeringToolApprovalDecision(approval_id, decision)
+        return [steering_item_from_dict(item.to_dict())]
+
+    monkeypatch.setattr(steering, "pop", respond)
+    result = executor.execute(_request_with_tool("shell", '{"command":"pwd"}'))
+    events = [entry["event"] for entry in store.calls]
+    assert len(runner.requests) == int(resolution == "approved")
+    assert not runner.terminated
+    assert result.is_interrupted() == (resolution == "interrupted")
+    assert events[-1].type == RuntimeEventType.AGENT_TOOL_RESULT
+    if resolution == "interrupted":
+        assert any(event.type == RuntimeEventType.AGENT_TOOL_APPROVAL_REQUESTED for event in events)
+        assert not any(
+            event.type == RuntimeEventType.AGENT_TOOL_APPROVAL_RESOLVED for event in events
+        )
+        return
+    requested, resolved = [
+        event
+        for event in events
+        if event.type
+        in {
+            RuntimeEventType.AGENT_TOOL_APPROVAL_REQUESTED,
+            RuntimeEventType.AGENT_TOOL_APPROVAL_RESOLVED,
+        }
+    ]
+    assert requested.payload.approval_id == resolved.payload.approval_id
+    assert requested.payload.tool_call_id == resolved.payload.tool_call_id == "call-1"
+    assert resolved.payload.resolution == resolution
+    assert requested.payload.approval_id not in str(context.appended)
+    for event in (requested, resolved):
+        assert (
+            runtime_event_payload_from_dict(
+                event_type=event.type, value=runtime_event_payload_to_dict(event.payload)
+            )
+            == event.payload
+        )
+    if resolution == "denied":
+        assert "approval_denied" in str(context.appended[-1])

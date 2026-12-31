@@ -4,6 +4,7 @@ import asyncio
 import shlex
 from collections.abc import Callable
 
+from stui.port.agent_port import ToolApprovalDecision
 from stui.port.event_models import LogEvent
 from stui.port.event_port import LogEventsListener
 from stui.usecase.get_run_action_use_case import GetRunActionResult
@@ -18,6 +19,7 @@ from stui.viewmodel.console_screen_state import (
     ConsoleScreenState,
     DispatchErrorItem,
     PromptMode,
+    ToolApprovalState,
     UserInputItem,
     ViewStatusKind,
 )
@@ -128,6 +130,16 @@ class ConsoleScreenViewModel(LogEventsListener):
             asyncio.create_task(
                 self._execute_run_action(run_action_result.command, run_action_result)
             )
+
+    async def decide_tool_approval(
+        self, approval: ToolApprovalState, decision: ToolApprovalDecision
+    ) -> None:
+        await self._use_cases.decide_tool_approval.execute(
+            state=self.state,
+            approval=approval,
+            decision=decision,
+            on_state_changed=self._emit_state,
+        )
 
     def open_notify_action_link(
         self,
@@ -535,6 +547,7 @@ class ConsoleScreenViewModel(LogEventsListener):
         state.set_agent_metrics(self.state.agent_metrics)
         state.set_agent_context_stats(self.state.agent_context_stats)
         state.set_autocompletion(self.state.autocompletion)
+        state.tool_approval = self.state.tool_approval
         state.set_notify_action(self.state.notify_action)
         return state
 

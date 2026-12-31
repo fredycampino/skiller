@@ -429,6 +429,15 @@ class NotifyActionState:
         return self.action.type == "show_url"
 
 
+@dataclass(frozen=True)
+class ToolApprovalState:
+    run_id: str
+    approval_id: str
+    details: str
+    submitted: bool = False
+    error: str = ""
+
+
 @dataclass
 class ConsoleScreenState:
     session_key: str = "main"
@@ -442,6 +451,7 @@ class ConsoleScreenState:
     agent_context_stats: AgentContextStatsState | None = None
     view_status: ViewStatusState = field(default_factory=ViewStatusState)
     autocompletion: CompletionState | None = None
+    tool_approval: ToolApprovalState | None = None
     notify_action: NotifyActionState | None = None
 
     def set_prompt(
@@ -461,6 +471,7 @@ class ConsoleScreenState:
         mode: TranscriptMode = TranscriptMode.CHAT,
         items: list[TranscriptItem] | None = None,
     ) -> None:
+        self.tool_approval = None
         self.transcript = TranscriptState(
             mode=mode,
             items=list(items or []),

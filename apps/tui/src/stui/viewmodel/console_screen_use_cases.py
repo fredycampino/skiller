@@ -47,6 +47,7 @@ from stui.usecase.submit_waiting_input_use_case import (
 from stui.usecase.toggle_agent_stats_use_case import (
     ToggleAgentStatsUseCase,
 )
+from stui.usecase.tool_approval_use_case import DecideToolApprovalUseCase
 from stui.usecase.unsupported_input_use_case import UnsupportedInputUseCase
 
 
@@ -55,6 +56,7 @@ class ConsoleScreenUseCases:
     agent_status: AgentStatusUseCase
     auth_command: AuthCommandUseCase
     autocomplete: AutocompleteUseCase
+    decide_tool_approval: DecideToolApprovalUseCase
     interrupt_agent_turn: InterruptAgentTurnUseCase
     move_completion: MoveCompletionUseCase
     list_models: ListModelsUseCase

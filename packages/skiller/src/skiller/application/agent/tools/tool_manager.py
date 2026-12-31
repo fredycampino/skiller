@@ -12,6 +12,7 @@ from skiller.domain.tool.tool_contract import (
     ToolInput,
     ToolPolicy,
     ToolPolicyResult,
+    ToolPolicyStatus,
     ToolRequest,
     ToolResult,
     ToolResultStatus,
@@ -26,6 +27,7 @@ class PreparedTool:
     tool: ToolDefinition
     request: ToolRequest
     config: ToolRuntimeConfig | None
+    policy_status: ToolPolicyStatus = ToolPolicyStatus.ALLOWED
 
 
 class ToolPrepareFailure(str, Enum):
@@ -205,7 +207,7 @@ class ToolManager:
                 error=ToolPrepareFailure.POLICY_EXCEPTION,
                 error_message=str(exc).strip(),
             )
-        if not policy_result.ok:
+        if policy_result.status not in {ToolPolicyStatus.ALLOWED, ToolPolicyStatus.WAIT_APPROVAL}:
             return ToolPrepareResult(
                 ok=False,
                 tool_name=request.tool,
@@ -227,6 +229,7 @@ class ToolManager:
                 name=request.tool,
                 tool=tool,
                 request=policy_result.request,
+                policy_status=policy_result.status,
                 config=runtime_config,
             ),
         )

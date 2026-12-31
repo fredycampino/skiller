@@ -4,6 +4,12 @@ All notable changes to this project should be summarized here before a version i
 
 ## Unreleased
 
+## 0.1.0-beta.63 - 2026-12-31
+
+### Added
+- Use `oneshot` to request approval for a single shell command outside configured command or path restrictions without changing the agent profile.
+- Review and approve or deny each request in Stui or with `skiller tool approve` and `skiller tool deny`.
+
 ## 0.1.0-beta.62 - 2026-12-30
 
 ### Added
